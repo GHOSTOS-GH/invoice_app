@@ -23,9 +23,14 @@ import 'invoice_image_service.dart';
 import 'pdf/invoice_pdf_builder.dart';
 
 class PdfService {
-  PdfService({InvoiceImageService? imageService}) : _imageServiceOverride = imageService;
+  PdfService({
+    InvoiceImageService? imageService,
+    DemoService? demoService,
+  })  : _imageServiceOverride = imageService,
+        _demoService = demoService ?? DemoService.instance;
 
   final InvoiceImageService? _imageServiceOverride;
+  final DemoService _demoService;
   final InvoicePdfBuilder _builder = const InvoicePdfBuilder();
 
   /// Cache des PDF déjà construits (l'aperçu puis le partage PDF réutilisent
@@ -47,8 +52,9 @@ class PdfService {
     DocumentImageFormat imageFormat = DocumentImageFormat.a4,
     bool? isDemo,
   }) async {
-    final effective = settings ?? DocumentSettingsService.settingsNotifier.value;
-    final demoMode = isDemo ?? DemoService.instance.isActive;
+    final effective =
+        settings ?? DocumentSettingsService.settingsNotifier.value;
+    final demoMode = isDemo ?? _demoService.isActive;
     final key = _pdfKey(invoice, effective, imageFormat, demoMode);
 
     final cached = _pdfCache.remove(key);

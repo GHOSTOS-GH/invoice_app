@@ -27,14 +27,22 @@ import '../widgets/ui/app_snack.dart';
 import '../widgets/ui/sheet_handle.dart';
 
 class ReceiptPreviewScreen extends StatefulWidget {
+  const ReceiptPreviewScreen({
+    super.key,
+    required this.invoice,
+    this.demoService,
+  });
+
   final Invoice invoice;
-  const ReceiptPreviewScreen({super.key, required this.invoice});
+  final DemoService? demoService;
 
   @override
   State<ReceiptPreviewScreen> createState() => _ReceiptPreviewScreenState();
 }
 
 class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
+  late final DemoService _demoService =
+      widget.demoService ?? DemoService.instance;
   final ReceiptSettingsService _settingsService = ReceiptSettingsService();
   final BluetoothPrinterService _bluetoothService = BluetoothPrinterService();
   final NetworkPrinterService _networkService = NetworkPrinterService();
@@ -204,7 +212,7 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
   }
 
   Future<void> _printBluetooth() async {
-    if (DemoService.instance.isActive) {
+    if (_demoService.isActive) {
       _showSnack('L’impression est désactivée pendant la démo.', isError: true);
       return;
     }
@@ -231,7 +239,7 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
   }
 
   Future<void> _printWifi() async {
-    if (DemoService.instance.isActive) {
+    if (_demoService.isActive) {
       _showSnack('L’impression est désactivée pendant la démo.', isError: true);
       return;
     }
@@ -265,7 +273,7 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final demoActive = DemoService.instance.isActive;
+    final demoActive = _demoService.isActive;
     return Scaffold(
       backgroundColor: colors.canvas,
       appBar: AppBar(

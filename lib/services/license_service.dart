@@ -57,11 +57,13 @@ class LicenseService {
     DeviceIdentityProvider? deviceIdentityProvider,
     PreferencesProvider? preferencesProvider,
     String publicKey = _configuredPublicKey,
+    DateTime Function()? clock,
   })  : _deviceIdentifierProvider = deviceIdentifierProvider,
         _deviceIdentityProvider = deviceIdentityProvider,
         _preferencesProvider =
             preferencesProvider ?? SharedPreferences.getInstance,
-        _publicKey = publicKey;
+        _publicKey = publicKey,
+        _clock = clock ?? DateTime.now;
 
   static const String _configuredPublicKey =
       String.fromEnvironment('LICENSE_PUBLIC_KEY');
@@ -76,6 +78,7 @@ class LicenseService {
   final DeviceIdentityProvider? _deviceIdentityProvider;
   final PreferencesProvider _preferencesProvider;
   final String _publicKey;
+  final DateTime Function() _clock;
 
   Future<LicenseSnapshot> load() async {
     final identity = await _deviceIdentity();
@@ -134,7 +137,7 @@ class LicenseService {
     await prefs.setString(activationKeyPreference, activationKey.value);
     await prefs.setInt(
       activationDatePreference,
-      DateTime.now().millisecondsSinceEpoch,
+      _clock().millisecondsSinceEpoch,
     );
     return LicenseActivationResult.activated;
   }

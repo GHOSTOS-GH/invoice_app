@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 
 import '../models/invoice.dart';
 import '../services/backup_service.dart';
+import '../services/demo_service.dart';
 import '../services/invoice_image_service.dart';
 import '../services/invoice_repository.dart';
 import '../services/pdf_service.dart';
@@ -35,11 +36,13 @@ class HistoryScreen extends StatefulWidget {
   /// Moteur d'images transmis au détail puis à l'écran de partage
   /// (remplaçable en test : la rastérisation native exige un appareil).
   final InvoiceImageRenderer? imageService;
+  final DemoService? demoService;
 
   const HistoryScreen({
     super.key,
     required this.onInvoiceUpdated,
     this.imageService,
+    this.demoService,
   });
 
   @override
@@ -49,7 +52,8 @@ class HistoryScreen extends StatefulWidget {
 class HistoryScreenState extends State<HistoryScreen>
     with AutomaticKeepAliveClientMixin {
   final _repository = InvoiceRepository();
-  final _pdfService = PdfService();
+  late final PdfService _pdfService =
+      PdfService(demoService: widget.demoService);
   List<Invoice> _invoices = [];
   List<Invoice> _filteredInvoices = [];
   bool _isLoading = true;
@@ -248,6 +252,7 @@ class HistoryScreenState extends State<HistoryScreen>
           invoice: invoice,
           onInvoiceUpdated: widget.onInvoiceUpdated,
           imageService: widget.imageService,
+          demoService: widget.demoService,
         ),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return SlideTransition(

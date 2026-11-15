@@ -1,6 +1,6 @@
-# 📱 Application Flutter de Gestion de Factures
+# 📱 Facturier — éditions admin et client
 
-Une application mobile moderne et élégante pour créer, gérer, suivre et partager vos factures, développée avec Flutter et Dart.
+Application Flutter de facturation avec deux éditions Android : `admin` (continuité de l'application historique) et `client` (démo de 15 minutes, activation hors ligne et assistant de première configuration). Le dépôt comprend aussi `license_core` et l'application privée de génération de clés `tools/keygen`.
 
 ## 📌 Règles du projet
 
@@ -95,7 +95,7 @@ L'état de référence du projet (versions, `flutter analyze`, `flutter test`) e
 - Écran de connexion administrateur (connexion requise une fois par jour)
 - Identifiants par défaut : `Admin` / `0000` (modifiables dans `lib/utils/constants.dart`)
 - Édition client activable hors ligne par une clé Ed25519 liée au code de demande de l’appareil
-- Démo de 30 minutes avec compte à rebours ; la mention DÉMO suit le réglage Filigrane
+- Démo de 15 minutes avec compte à rebours ; la mention DÉMO suit le réglage Filigrane
 
 ### 💾 Sauvegarde & export des données
 - **Export CSV** : toutes les factures (une ligne par article), séparateur `;` compatible Excel FR et BOM UTF-8 pour les accents ; 13 colonnes dont les totaux de facture et les notes, remplis **uniquement sur la première ligne** de chaque facture pour ne pas fausser les sommes du tableur
@@ -258,6 +258,28 @@ flutter build apk --release --flavor admin --dart-define=EDITION=admin
 flutter build apk --release --flavor client --dart-define=EDITION=client --dart-define=LICENSE_PUBLIC_KEY=VOTRE_CLE_PUBLIQUE_CROCKFORD --obfuscate --split-debug-info=build/symbols
 ```
 
+`tools/keygen` est un projet Flutter indépendant, à analyser et compiler depuis
+son propre dossier. Les trois projets du dépôt sont donc :
+
+```text
+invoice_app/                 application Android admin/client
+packages/license_core/       format des codes et signatures Ed25519
+tools/keygen/                application Android privée pour l'émission des clés
+```
+
+Compiler les APK séparément (ne pas lancer les builds en parallèle) :
+
+```powershell
+flutter build apk --release --flavor admin --dart-define=EDITION=admin
+flutter build apk --release --flavor client --dart-define=EDITION=client --dart-define=LICENSE_PUBLIC_KEY=<CLE_PUBLIQUE_CROCKFORD> --obfuscate --split-debug-info=build/symbols
+cd tools/keygen
+flutter build apk --release
+```
+
+La procédure de vente et la protection des clés sont décrites dans
+[`docs/LICENCE.md`](docs/LICENCE.md) ; les vérifications sur téléphone sont
+listées dans [`docs/TESTS-MANUELS-CLIENT.md`](docs/TESTS-MANUELS-CLIENT.md).
+
 `LICENSE_PUBLIC_KEY` doit être la clé publique Ed25519 encodée en Base32 Crockford
 (32 octets). La clé privée utilisée pour signer les clés d’activation ne doit
 jamais être intégrée à l’application ni publiée dans le dépôt. Sans cette
@@ -339,10 +361,11 @@ flutter test
 
 - **16 tests de régression d'audit** (`test/audit_regression_test.dart`, points a à n) : total unique, PDF multi-pages, prix vide = 1 FCFA par défaut, stats rafraîchies, saisies non validées conservées, « Annuler » qui restaure tout, suppression d'articles sans mélange, autocomplétion + dernier prix, migration des images produit, restauration v1/v2 + sauvegarde de sécurité, code admin modifiable, `formatNumber`, lecture d'un stockage ancien, défauts sûrs des réglages de facture
 - **2 tests de parcours complet E2E** (`test/parcours_complet_test.dart`) : création → détail → remise + TVA → archivage → filtres → CSV → sauvegarde → restauration, et aperçu de partage généré depuis le détail
+- **3 tests de recette client E2E** (`test/client_end_to_end_test.dart`) : démo, filigrane PDF, blocage d'impression, expiration, activation liée à l'appareil, variantes de l'assistant, facture à 7 500 FCFA et relance
 - **3 tests de focus** (`test/focus_test.dart`) : l'observateur de navigation défocalise à chaque page, et le clavier ne se rouvre ni au retour du détail ni au changement d'onglet
 - **10 tests de robustesse** (`test/robustesse_test.dart`) : 1 000 factures, débordements de texte, rotation, très grands montants, etc.
 - **Tests existants** : modèles, services, écrans, PDF, legacy storage (`invoice_money_test`, `backup_service_test`, `invoice_repository_test`, `client_price_index_test`, `document_settings_test`, `pdf_document_test`, `receipt_builder_test`, `screens_responsive_test`, `legacy_storage_test`, `widget_test`…)
-- **Total : 223 tests, ~3 min**
+- **Total : 263 tests, ~3 min**
 
 ## 🖨️ Impression thermique (ESC/POS)
 
@@ -389,7 +412,7 @@ Le module d'impression génère **le même ticket thermique** pour le Bluetooth 
 
 ### Champs obligatoires
 - **Quantité** : nombre entier positif
-- **Prix unitaire** : nombre positif (décimales autorisées)
+- **Prix unitaire** : montant positif en FCFA entier
 
 ### Champs optionnels
 - Nom du client (défaut : « Client inconnu »), notes, photos produits

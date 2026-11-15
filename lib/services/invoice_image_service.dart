@@ -204,8 +204,10 @@ class InvoiceImageService implements InvoiceImageRenderer {
     PdfService? pdfService,
     InvoiceRasterizer? rasterizer,
     Future<DocumentSettings> Function()? settingsLoader,
+    DemoService? demoService,
   })  : _pdfService = pdfService ?? PdfService(),
         _rasterizer = rasterizer ?? _printingRasterizer,
+        _demoService = demoService ?? DemoService.instance,
         _settingsLoader = settingsLoader ??
             (() async => DocumentSettingsService.settingsNotifier.value);
 
@@ -230,6 +232,7 @@ class InvoiceImageService implements InvoiceImageRenderer {
 
   final PdfService _pdfService;
   final InvoiceRasterizer _rasterizer;
+  final DemoService _demoService;
   final Future<DocumentSettings> Function() _settingsLoader;
 
   final LinkedHashMap<String, _CachedDocument> _documents =
@@ -248,7 +251,7 @@ class InvoiceImageService implements InvoiceImageRenderer {
     bool? isDemo,
   }) async {
     final effectiveSettings = settings ?? await _settingsLoader();
-    final demoMode = isDemo ?? DemoService.instance.isActive;
+    final demoMode = isDemo ?? _demoService.isActive;
     final key = _cacheKey(
       invoice,
       effectiveSettings,

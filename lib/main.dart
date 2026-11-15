@@ -40,7 +40,20 @@ void main() async {
 }
 
 class InvoiceApp extends StatefulWidget {
-  const InvoiceApp({super.key});
+  const InvoiceApp({
+    super.key,
+    this.edition,
+    this.authService,
+    this.licenseService,
+    this.demoService,
+    this.documentSettingsService,
+  });
+
+  final Edition? edition;
+  final AuthService? authService;
+  final LicenseService? licenseService;
+  final DemoService? demoService;
+  final DocumentSettingsService? documentSettingsService;
 
   @override
   State<InvoiceApp> createState() => _InvoiceAppState();
@@ -68,7 +81,7 @@ class _InvoiceAppState extends State<InvoiceApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: Edition.current.appName,
+      title: (widget.edition ?? Edition.current).appName,
       debugShowCheckedModeBanner: false,
       locale: const Locale('fr', 'FR'),
       supportedLocales: const [Locale('fr', 'FR'), Locale('en')],
@@ -81,21 +94,47 @@ class _InvoiceAppState extends State<InvoiceApp> {
       darkTheme: AppTheme.dark,
       themeMode: _themeController.value,
       navigatorObservers: [UnfocusNavigatorObserver()],
-      home: const AuthChecker(),
+      home: AuthChecker(
+        edition: widget.edition,
+        authService: widget.authService,
+        licenseService: widget.licenseService,
+        demoService: widget.demoService,
+        documentSettingsService: widget.documentSettingsService,
+      ),
     );
   }
 }
 
 class AuthChecker extends StatefulWidget {
-  const AuthChecker({super.key});
+  const AuthChecker({
+    super.key,
+    this.edition,
+    this.authService,
+    this.licenseService,
+    this.demoService,
+    this.documentSettingsService,
+  });
+
+  final Edition? edition;
+  final AuthService? authService;
+  final LicenseService? licenseService;
+  final DemoService? demoService;
+  final DocumentSettingsService? documentSettingsService;
+
   @override
   State<AuthChecker> createState() => _AuthCheckerState();
 }
 
 class _AuthCheckerState extends State<AuthChecker> {
-  final AuthService _authService = AuthService();
-  final LicenseService _licenseService = LicenseService();
-  final DemoService _demoService = DemoService.instance;
+  late final Edition _edition = widget.edition ?? Edition.current;
+  late final AuthService _authService =
+      widget.authService ?? AuthService(edition: _edition);
+  late final LicenseService _licenseService =
+      widget.licenseService ?? LicenseService();
+  late final DemoService _demoService =
+      widget.demoService ?? DemoService.instance;
+  late final DocumentSettingsService _documentSettingsService =
+      widget.documentSettingsService ?? DocumentSettingsService.instance;
   bool _isLoading = true;
   late AppGateState _gateState;
   LicenseSnapshot? _licenseSnapshot;
@@ -123,7 +162,7 @@ class _AuthCheckerState extends State<AuthChecker> {
     var onboardingDone = false;
     var tutorialDone = false;
     try {
-      if (Edition.current.isClient) {
+      if (_edition.isClient) {
         licenseSnapshot = await _licenseService.load();
         if (!mounted) return;
 
@@ -145,7 +184,7 @@ class _AuthCheckerState extends State<AuthChecker> {
         _licenseSnapshot = licenseSnapshot;
         _gateError = null;
         _gateState = AppGateState(
-          edition: Edition.current,
+          edition: _edition,
           isLicensed: licenseSnapshot?.isLicensed ?? false,
           demoRemaining: demoRemaining,
           onboardingDone: onboardingDone,
@@ -155,7 +194,7 @@ class _AuthCheckerState extends State<AuthChecker> {
         );
         _isLoading = false;
       });
-      if (Edition.current.isClient) {
+      if (_edition.isClient) {
         _demoService.setLicensed(licenseSnapshot?.isLicensed ?? false);
       }
     } on LicenseIdentityException catch (error) {
@@ -202,11 +241,17 @@ class _AuthCheckerState extends State<AuthChecker> {
     }
     switch (AppGate.resolve(_gateState)) {
       case AppGateDestination.login:
-        return LoginScreen(onLoginSuccess: _onLoginSuccess);
+        return LoginScreen(
+          onLoginSuccess: _onLoginSuccess,
+          edition: _edition,
+          authService: _authService,
+        );
       case AppGateDestination.principal:
         return MainScreen(
           onLogout: _onLogout,
           onPasswordChanged: _checkAuth,
+          edition: _edition,
+          demoService: _edition.isClient ? _demoService : null,
         );
       case AppGateDestination.principalDemo:
         return MainScreen(
@@ -214,15 +259,22 @@ class _AuthCheckerState extends State<AuthChecker> {
           onDemoExpired: _onDemoExpired,
           onActivateLicense: _openActivationScreen,
           onPasswordChanged: _checkAuth,
+          edition: _edition,
+          demoService: _edition.isClient ? _demoService : null,
         );
       case AppGateDestination.license:
         return ActivationScreen(
           service: _licenseService,
           snapshot: _licenseSnapshot!,
           onActivated: _checkAuth,
+          demoService: _demoService,
         );
       case AppGateDestination.assistant:
-        return OnboardingScreen(onCompleted: _checkAuth);
+        return OnboardingScreen(
+          onCompleted: _checkAuth,
+          authService: _authService,
+          documentSettingsService: _documentSettingsService,
+        );
       case AppGateDestination.tutorial:
         return TutorialScreen(onCompleted: _checkAuth);
     }
@@ -255,7 +307,7 @@ class _AuthCheckerState extends State<AuthChecker> {
   void _onDemoChanged() {
     if (!mounted ||
         _isLoading ||
-        !Edition.current.isClient ||
+        !_edition.isClient ||
         _licenseSnapshot?.isLicensed != false ||
         !_demoService.isExpired) {
       return;
@@ -285,6 +337,8 @@ class MainScreen extends StatefulWidget {
   final VoidCallback? onLogout;
   final Future<void> Function()? onPasswordChanged;
   final bool isDemo;
+  final Edition? edition;
+  final DemoService? demoService;
   final VoidCallback? onDemoExpired;
   final VoidCallback? onActivateLicense;
 
@@ -293,6 +347,8 @@ class MainScreen extends StatefulWidget {
     this.onLogout,
     this.onPasswordChanged,
     this.isDemo = false,
+    this.edition,
+    this.demoService,
     this.onDemoExpired,
     this.onActivateLicense,
   });
@@ -314,13 +370,16 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     final screens = [
       NewInvoiceScreen(onInvoiceCreated: _onInvoiceCreated),
-      HistoryScreen(onInvoiceUpdated: _onInvoiceUpdated),
+      HistoryScreen(
+        onInvoiceUpdated: _onInvoiceUpdated,
+        demoService: widget.demoService,
+      ),
       const StatsScreen(),
       SettingsScreen(
         onDataRestored: _onInvoiceUpdated,
         onLogout: widget.onLogout,
         onPasswordChanged: widget.onPasswordChanged,
-        edition: Edition.current,
+        edition: widget.edition ?? Edition.current,
       ),
     ];
 
@@ -329,7 +388,7 @@ class _MainScreenState extends State<MainScreen> {
           ? Column(
               children: [
                 DemoBanner(
-                  service: DemoService.instance,
+                  service: widget.demoService ?? DemoService.instance,
                   onExpired: widget.onDemoExpired ?? () {},
                   onActivate: widget.onActivateLicense ?? () {},
                 ),

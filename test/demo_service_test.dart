@@ -41,20 +41,20 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('la démo dure 30 minutes d’utilisation et reprend après redémarrage',
+  test('la démo dure 15 minutes d’utilisation et reprend après redémarrage',
       () async {
     final ticker = _FakeDemoTicker();
     final service = DemoService(ticker: ticker);
     addTearDown(service.dispose);
 
-    expect(await service.initialize(), const Duration(minutes: 30));
+    expect(await service.initialize(), const Duration(minutes: 15));
     ticker.advance(const Duration(minutes: 10));
-    expect(await service.refreshRemaining(), const Duration(minutes: 20));
+    expect(await service.refreshRemaining(), const Duration(minutes: 5));
 
     final restartedTicker = _FakeDemoTicker();
     final restarted = DemoService(ticker: restartedTicker);
     addTearDown(restarted.dispose);
-    expect(await restarted.initialize(), const Duration(minutes: 20));
+    expect(await restarted.initialize(), const Duration(minutes: 5));
   });
 
   test('la pause en arrière-plan ne consomme pas la démo', () async {
@@ -66,11 +66,11 @@ void main() {
     ticker.advance(const Duration(minutes: 5));
     await service.pauseForLifecycle();
     ticker.advance(const Duration(hours: 1));
-    expect(service.remaining, const Duration(minutes: 25));
+    expect(service.remaining, const Duration(minutes: 10));
 
     service.didChangeAppLifecycleState(AppLifecycleState.resumed);
     ticker.advance(const Duration(minutes: 5));
-    expect(await service.refreshRemaining(), const Duration(minutes: 20));
+    expect(await service.refreshRemaining(), const Duration(minutes: 5));
   });
 
   test('la démo expirée ne peut pas être relancée', () async {
@@ -79,7 +79,7 @@ void main() {
     addTearDown(service.dispose);
     await service.initialize();
 
-    ticker.advance(const Duration(minutes: 30));
+    ticker.advance(const Duration(minutes: 15));
     expect(await service.refreshRemaining(), Duration.zero);
     expect(service.isExpired, isTrue);
 

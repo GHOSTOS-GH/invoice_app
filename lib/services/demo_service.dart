@@ -33,13 +33,15 @@ class StopwatchDemoTicker implements DemoTicker {
 
 class DemoService extends ChangeNotifier with WidgetsBindingObserver {
   DemoService({
-    Duration duration = const Duration(minutes: 30),
+    Duration duration = const Duration(minutes: 15),
     Future<SharedPreferences> Function()? preferencesProvider,
     DemoTicker? ticker,
+    DateTime Function()? clock,
   })  : _duration = duration,
         _preferencesProvider =
             preferencesProvider ?? SharedPreferences.getInstance,
-        _ticker = ticker ?? StopwatchDemoTicker();
+        _ticker = ticker ?? StopwatchDemoTicker(),
+        _clock = clock ?? DateTime.now;
 
   static final DemoService instance = DemoService();
   static const String usedSecondsPreference = 'demo_used_seconds';
@@ -48,6 +50,7 @@ class DemoService extends ChangeNotifier with WidgetsBindingObserver {
   final Duration _duration;
   final Future<SharedPreferences> Function() _preferencesProvider;
   final DemoTicker _ticker;
+  final DateTime Function() _clock;
 
   Duration _used = Duration.zero;
   Timer? _timer;
@@ -82,7 +85,7 @@ class DemoService extends ChangeNotifier with WidgetsBindingObserver {
     if (!prefs.containsKey(firstOpenPreference)) {
       await prefs.setInt(
         firstOpenPreference,
-        DateTime.now().millisecondsSinceEpoch,
+        _clock().millisecondsSinceEpoch,
       );
     }
     _initialized = true;
