@@ -202,6 +202,8 @@ class DocumentSettings {
           businessPhone: '',
           businessEmail: '',
           businessRegistration: '',
+          logoPath: null,
+          showLogo: false,
           showFooter: false,
           footerLine1: '',
           footerLine2: '',

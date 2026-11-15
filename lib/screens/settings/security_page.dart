@@ -5,6 +5,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../config/edition.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
@@ -16,8 +17,17 @@ import '../../widgets/ui/section_header.dart';
 
 class SecurityPage extends StatefulWidget {
   final VoidCallback? onLogout;
+  final Future<void> Function()? onPasswordChanged;
+  final Edition edition;
+  final AuthService? authService;
 
-  const SecurityPage({super.key, this.onLogout});
+  const SecurityPage({
+    super.key,
+    this.onLogout,
+    this.onPasswordChanged,
+    this.edition = Edition.admin,
+    this.authService,
+  });
 
   @override
   State<SecurityPage> createState() => _SecurityPageState();
@@ -29,10 +39,15 @@ class _SecurityPageState extends State<SecurityPage> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
-  final AuthService _authService = AuthService();
+  final _disableCodeController = TextEditingController();
+  late final AuthService _authService =
+      widget.authService ?? AuthService(edition: widget.edition);
 
   bool _obscure = true;
   bool _isSaving = false;
+  bool _clientLoaded = false;
+  bool _passwordEnabled = false;
+  bool _creatingPassword = false;
   String? _error;
 
   @override
@@ -41,7 +56,23 @@ class _SecurityPageState extends State<SecurityPage> {
     _usernameController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
+    _disableCodeController.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.edition.isClient) _loadClientStatus();
+  }
+
+  Future<void> _loadClientStatus() async {
+    final enabled = await _authService.isPasswordEnabled;
+    if (!mounted) return;
+    setState(() {
+      _passwordEnabled = enabled;
+      _clientLoaded = true;
+    });
   }
 
   Future<void> _submit() async {
@@ -112,6 +143,11 @@ class _SecurityPageState extends State<SecurityPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.edition.isClient) return _buildClient(context);
+    return _buildAdmin(context);
+  }
+
+  Widget _buildAdmin(BuildContext context) {
     final colors = AppColors.of(context);
     final textTheme = Theme.of(context).textTheme;
 
@@ -296,5 +332,390 @@ class _SecurityPageState extends State<SecurityPage> {
         ),
       ),
     );
+  }
+
+  Widget _buildClient(BuildContext context) {
+    final colors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    if (!_clientLoaded) {
+      return Scaffold(
+        backgroundColor: colors.canvas,
+        appBar: AppBar(title: const Text('Sécurité')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: colors.canvas,
+      appBar: AppBar(title: const Text('Sécurité')),
+      body: ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.xs,
+              ),
+              title: Text(
+                'Mot de passe quotidien',
+                style: textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Text(
+                _passwordEnabled
+                    ? 'La connexion est demandée une fois par jour.'
+                    : 'L’application s’ouvrira directement sans connexion.',
+              ),
+              value: _passwordEnabled || _creatingPassword,
+              onChanged: _isSaving
+                  ? null
+                  : (enabled) {
+                      if (_passwordEnabled && !enabled) {
+                        _disablePassword();
+                      } else {
+                        setState(() {
+                          _creatingPassword = enabled;
+                          _error = null;
+                        });
+                      }
+                    },
+            ),
+          ),
+          if (_creatingPassword && !_passwordEnabled) ...[
+            const SizedBox(height: AppSpacing.lg),
+            const SectionHeader(
+              title: 'Créer vos identifiants',
+              subtitle: 'Le code ne peut pas être récupéré',
+              icon: Icons.lock_outline,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _buildClientCredentialCreation(context),
+          ],
+          if (_passwordEnabled) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: colors.warning.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(
+                  color: colors.warning.withValues(alpha: 0.4),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline, size: 20, color: colors.warning),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'Notez bien votre code : il ne peut pas être récupéré',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.warning,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            const SectionHeader(
+              title: 'Changer les identifiants',
+              subtitle: 'Connexion requise pour enregistrer',
+              icon: Icons.manage_accounts_outlined,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _buildClientCredentialChange(context),
+            const SizedBox(height: AppSpacing.xl),
+            AppCard(
+              padding: EdgeInsets.zero,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.xs,
+                ),
+                minVerticalPadding: AppSpacing.md,
+                leading: Icon(Icons.logout, color: colors.danger),
+                title: Text(
+                  'Se déconnecter',
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: colors.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: _isSaving ? null : _logout,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildClientCredentialCreation(BuildContext context) {
+    final colors = AppColors.of(context);
+    return AppCard(
+      child: Column(
+        children: [
+          AppTextField(
+            controller: _usernameController,
+            label: 'Identifiant',
+            icon: Icons.person_outline,
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppTextField(
+            controller: _passwordController,
+            label: 'Code (4 à 12 caractères)',
+            icon: Icons.password_outlined,
+            obscureText: _obscure,
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppTextField(
+            controller: _confirmController,
+            label: 'Confirmer le code',
+            icon: Icons.password_outlined,
+            obscureText: _obscure,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _enablePassword(),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              _error!,
+              style: TextStyle(color: colors.danger),
+              textAlign: TextAlign.center,
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _isSaving ? null : _enablePassword,
+              child: _isSaving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Activer le mot de passe'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildClientCredentialChange(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Form(
+      key: _formKey,
+      child: AppCard(
+        child: Column(
+          children: [
+            AppTextField(
+              controller: _currentPasswordController,
+              label: 'Code actuel',
+              icon: Icons.lock_outline,
+              obscureText: _obscure,
+              textInputAction: TextInputAction.next,
+              validator: (value) => value == null || value.isEmpty
+                  ? 'Saisissez votre code actuel'
+                  : null,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppTextField(
+              controller: _usernameController,
+              label: 'Nouvel identifiant',
+              icon: Icons.person_outline,
+              textInputAction: TextInputAction.next,
+              validator: (value) {
+                final username = value?.trim() ?? '';
+                if (username.length < 3 || username.length > 20) {
+                  return '3 à 20 caractères';
+                }
+                if (username != value) {
+                  return 'Pas d’espace au début ni à la fin';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppTextField(
+              controller: _passwordController,
+              label: 'Nouveau code',
+              icon: Icons.password_outlined,
+              obscureText: _obscure,
+              textInputAction: TextInputAction.next,
+              validator: (value) {
+                final code = value ?? '';
+                return code.length < 4 || code.length > 12
+                    ? '4 à 12 caractères'
+                    : null;
+              },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            AppTextField(
+              controller: _confirmController,
+              label: 'Confirmation du nouveau code',
+              icon: Icons.password_outlined,
+              obscureText: _obscure,
+              textInputAction: TextInputAction.done,
+              validator: (value) => value == _passwordController.text
+                  ? null
+                  : 'Les deux codes ne correspondent pas',
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                _error!,
+                style: TextStyle(color: colors.danger),
+                textAlign: TextAlign.center,
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _isSaving ? null : _submit,
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Enregistrer'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _enablePassword() async {
+    final username = _usernameController.text;
+    final code = _passwordController.text;
+    if (username != username.trim() ||
+        username.length < 3 ||
+        username.length > 20) {
+      setState(() {
+        _error =
+            'Identifiant : 3 à 20 caractères sans espace au début ni à la fin.';
+      });
+      return;
+    }
+    if (code.length < 4 || code.length > 12) {
+      setState(() => _error = 'Le code doit contenir 4 à 12 caractères.');
+      return;
+    }
+    if (code != _confirmController.text) {
+      setState(() => _error = 'Les deux codes ne correspondent pas.');
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    try {
+      final result = await _authService.enablePassword(username, code);
+      if (!mounted) return;
+      if (result != CredentialChangeResult.success) {
+        setState(() {
+          _isSaving = false;
+          _error = result == CredentialChangeResult.passwordAlreadyEnabled
+              ? 'La protection est déjà activée.'
+              : 'Identifiant ou code invalide.';
+        });
+        return;
+      }
+      setState(() {
+        _isSaving = false;
+        _passwordEnabled = true;
+        _creatingPassword = false;
+        _usernameController.clear();
+        _passwordController.clear();
+        _confirmController.clear();
+      });
+      AppSnack.success(context, 'Mot de passe quotidien activé');
+      await widget.onPasswordChanged?.call();
+      if (!mounted) return;
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _error = 'Activation impossible : $error';
+      });
+    }
+  }
+
+  Future<void> _disablePassword() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Désactiver le mot de passe'),
+        content: TextField(
+          controller: _disableCodeController,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Code actuel'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Désactiver'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (confirmed != true) {
+      _disableCodeController.clear();
+      return;
+    }
+    final code = _disableCodeController.text;
+    _disableCodeController.clear();
+
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    try {
+      final result = await _authService.disablePassword(code);
+      if (!mounted) return;
+      if (result != CredentialChangeResult.success) {
+        setState(() {
+          _isSaving = false;
+          _error = result == CredentialChangeResult.wrongCurrentPassword
+              ? 'Le code actuel est incorrect.'
+              : 'Impossible de désactiver la protection.';
+        });
+        return;
+      }
+      setState(() {
+        _isSaving = false;
+        _passwordEnabled = false;
+        _creatingPassword = false;
+        _disableCodeController.clear();
+      });
+      AppSnack.success(context, 'Mot de passe quotidien désactivé');
+      await widget.onPasswordChanged?.call();
+      if (!mounted) return;
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _error = 'Désactivation impossible : $error';
+      });
+    }
   }
 }

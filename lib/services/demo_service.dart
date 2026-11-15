@@ -1,98 +1,202 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class DemoService {
+abstract interface class DemoTicker {
+  Duration get elapsed;
+  bool get isRunning;
+  void start();
+  void stop();
+  void reset();
+}
+
+class StopwatchDemoTicker implements DemoTicker {
+  final Stopwatch _stopwatch = Stopwatch();
+
+  @override
+  Duration get elapsed => _stopwatch.elapsed;
+
+  @override
+  bool get isRunning => _stopwatch.isRunning;
+
+  @override
+  void start() => _stopwatch.start();
+
+  @override
+  void stop() => _stopwatch.stop();
+
+  @override
+  void reset() => _stopwatch.reset();
+}
+
+class DemoService extends ChangeNotifier with WidgetsBindingObserver {
   DemoService({
     Duration duration = const Duration(minutes: 30),
-    DateTime Function()? clock,
+    Future<SharedPreferences> Function()? preferencesProvider,
+    DemoTicker? ticker,
   })  : _duration = duration,
-        _clock = clock ?? DateTime.now;
+        _preferencesProvider =
+            preferencesProvider ?? SharedPreferences.getInstance,
+        _ticker = ticker ?? StopwatchDemoTicker();
 
   static final DemoService instance = DemoService();
-  static const String _startedAtKey = 'demo_started_at_ms';
-  static const String _lastSeenAtKey = 'demo_last_seen_at_ms';
-  static const String _expiredKey = 'demo_expired';
-  static const Duration _lastSeenWriteInterval = Duration(seconds: 15);
+  static const String usedSecondsPreference = 'demo_used_seconds';
+  static const String firstOpenPreference = 'license_first_open_ms';
 
   final Duration _duration;
-  final DateTime Function() _clock;
+  final Future<SharedPreferences> Function() _preferencesProvider;
+  final DemoTicker _ticker;
 
-  DateTime? _expiresAt;
-  DateTime? _lastSeenAt;
-  bool _expired = false;
+  Duration _used = Duration.zero;
+  Timer? _timer;
+  bool _initialized = false;
+  bool _licensed = false;
+  bool _observing = false;
+  int _lastPersistedSeconds = 0;
+  int _ticksSincePersist = 0;
 
-  bool get isActive => remaining > Duration.zero;
+  bool get isActive => _initialized && !_licensed && remaining > Duration.zero;
+
+  bool get isExpired =>
+      _initialized && !_licensed && remaining == Duration.zero;
 
   Duration get remaining {
-    if (_expired || _expiresAt == null) return Duration.zero;
-    final value = _expiresAt!.difference(_clock());
-    return value > Duration.zero ? value : Duration.zero;
+    if (!_initialized || _licensed) return Duration.zero;
+    final left = _duration - _used - _ticker.elapsed;
+    return left > Duration.zero ? left : Duration.zero;
   }
 
-  Future<Duration> initialize() async {
-    final prefs = await SharedPreferences.getInstance();
-    final now = _clock();
-    if (prefs.getBool(_expiredKey) ?? false) {
-      _expired = true;
-      return Duration.zero;
+  Future<Duration> initialize({bool isLicensed = false}) async {
+    if (_initialized) {
+      if (isLicensed) setLicensed(true);
+      return remaining;
     }
 
-    final startedAtMillis = prefs.getInt(_startedAtKey);
-    if (startedAtMillis == null) {
-      _expiresAt = now.add(_duration);
-      _lastSeenAt = now;
-      await prefs.setInt(_startedAtKey, now.millisecondsSinceEpoch);
-      await prefs.setInt(_lastSeenAtKey, now.millisecondsSinceEpoch);
-      return _duration;
+    final prefs = await _preferencesProvider();
+    _licensed = isLicensed;
+    final storedSeconds = prefs.getInt(usedSecondsPreference) ?? 0;
+    _lastPersistedSeconds = max(0, storedSeconds);
+    _used = Duration(seconds: _lastPersistedSeconds);
+    if (!prefs.containsKey(firstOpenPreference)) {
+      await prefs.setInt(
+        firstOpenPreference,
+        DateTime.now().millisecondsSinceEpoch,
+      );
     }
+    _initialized = true;
 
-    final startedAt = DateTime.fromMillisecondsSinceEpoch(startedAtMillis);
-    final lastSeenMillis = prefs.getInt(_lastSeenAtKey);
-    final lastSeen = lastSeenMillis == null
-        ? startedAt
-        : DateTime.fromMillisecondsSinceEpoch(lastSeenMillis);
-    if (now.isBefore(startedAt) || now.isBefore(lastSeen)) {
-      await _markExpired(prefs);
-      return Duration.zero;
+    if (!_licensed) {
+      WidgetsBinding.instance.addObserver(this);
+      _observing = true;
+      if (storedSeconds >= _duration.inSeconds) {
+        _finish();
+      } else {
+        _resume();
+      }
     }
-
-    _expiresAt = startedAt.add(_duration);
-    _lastSeenAt = lastSeen;
-    return _persistCurrentTime(prefs, now);
+    return remaining;
   }
 
   Future<Duration> refreshRemaining() async {
-    final prefs = await SharedPreferences.getInstance();
-    final now = _clock();
-    if (_expired || _expiresAt == null) return Duration.zero;
-
-    if (_lastSeenAt != null && now.isBefore(_lastSeenAt!)) {
-      await _markExpired(prefs);
-      return Duration.zero;
+    if (_initialized &&
+        !_licensed &&
+        _totalUsedSeconds >= _lastPersistedSeconds + 5) {
+      await _persistUsage();
     }
-    return _persistCurrentTime(prefs, now);
+    _update();
+    return remaining;
   }
 
-  Future<Duration> _persistCurrentTime(
-    SharedPreferences prefs,
-    DateTime now,
-  ) async {
-    final value = remaining;
-    if (value == Duration.zero) {
-      await _markExpired(prefs);
-      return Duration.zero;
+  void setLicensed(bool licensed) {
+    if (_licensed == licensed) return;
+    _licensed = licensed;
+    if (licensed) {
+      _timer?.cancel();
+      _timer = null;
+      _ticker.stop();
+      if (_initialized) unawaited(_persistUsage(resetTicker: true));
+    } else if (_initialized && !isExpired) {
+      _resume();
     }
-
-    if (_lastSeenAt == null ||
-        now.difference(_lastSeenAt!) >= _lastSeenWriteInterval) {
-      await prefs.setInt(_lastSeenAtKey, now.millisecondsSinceEpoch);
-      _lastSeenAt = now;
-    }
-    return value;
+    notifyListeners();
   }
 
-  Future<void> _markExpired(SharedPreferences prefs) async {
-    _expired = true;
-    _expiresAt = null;
-    await prefs.setBool(_expiredKey, true);
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_initialized || _licensed) return;
+    if (state == AppLifecycleState.resumed) {
+      _resume();
+    } else {
+      unawaited(pauseForLifecycle());
+    }
+  }
+
+  Future<void> pauseForLifecycle() async {
+    if (!_initialized || _licensed) return;
+    _timer?.cancel();
+    _timer = null;
+    _ticker.stop();
+    await _persistUsage(resetTicker: true);
+    notifyListeners();
+  }
+
+  void _resume() {
+    if (_licensed || !_initialized || isExpired || _ticker.isRunning) return;
+    final lifecycleState = WidgetsBinding.instance.lifecycleState;
+    if (lifecycleState != null && lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    _ticker.start();
+    _ticksSincePersist = 0;
+    _timer ??= Timer.periodic(const Duration(seconds: 1), (_) => _update());
+    notifyListeners();
+  }
+
+  void _update() {
+    if (!_initialized || _licensed) return;
+    if (remaining == Duration.zero) {
+      _finish();
+      return;
+    }
+    _ticksSincePersist++;
+    if (_ticksSincePersist >= 5) {
+      _ticksSincePersist = 0;
+      unawaited(_persistUsage());
+    }
+    notifyListeners();
+  }
+
+  void _finish() {
+    _ticker.stop();
+    _timer?.cancel();
+    _timer = null;
+    unawaited(_persistUsage());
+    notifyListeners();
+  }
+
+  int get _totalUsedSeconds {
+    final milliseconds = (_used + _ticker.elapsed).inMilliseconds;
+    final roundedUp = (milliseconds + 999) ~/ 1000;
+    return min(_duration.inSeconds, roundedUp);
+  }
+
+  Future<void> _persistUsage({bool resetTicker = false}) async {
+    final seconds = _totalUsedSeconds;
+    if (resetTicker) {
+      _ticker.reset();
+      _used = Duration(seconds: seconds);
+    }
+    final prefs = await _preferencesProvider();
+    await prefs.setInt(usedSecondsPreference, seconds);
+    _lastPersistedSeconds = seconds;
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    if (_observing) WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 }

@@ -4,8 +4,6 @@ import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
-import java.util.UUID
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -20,23 +18,12 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun deviceIdentifier(): String {
+    private fun deviceIdentifier(): String? {
         val androidId = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.ANDROID_ID
         )
-        if (!androidId.isNullOrBlank() && androidId != "9774d56d682e549c") {
-            return androidId
-        }
-
-        val file = File(noBackupFilesDir, "license_device_id")
-        if (file.exists()) {
-            val saved = file.readText().trim()
-            if (saved.isNotEmpty()) return saved
-        }
-
-        val generated = UUID.randomUUID().toString()
-        file.writeText(generated)
-        return generated
+        return androidId
+            ?.takeIf { it.isNotBlank() && it != "9774d56d682e549c" }
     }
 }

@@ -84,6 +84,8 @@ void main() {
       expect(client.businessRegistration, isEmpty);
       expect(client.footerLine1, isEmpty);
       expect(client.footerLine2, isEmpty);
+      expect(client.logoPath, isNull);
+      expect(client.showLogo, isFalse);
       expect(client.showFooter, isFalse);
       expect(
         '${client.businessName} ${client.footerLine1} ${client.footerLine2}',

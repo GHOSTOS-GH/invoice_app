@@ -133,7 +133,8 @@ void main() {
 
   test('les identifiants de licence ne sont ni exportés ni restaurés',
       () async {
-    final temp = await Directory.systemTemp.createTemp('invoice_backup_license_');
+    final temp =
+        await Directory.systemTemp.createTemp('invoice_backup_license_');
     addTearDown(() => temp.delete(recursive: true));
     final store = ProductImageStore(documentsDirectory: () async => temp);
     final service = BackupService(
@@ -142,14 +143,21 @@ void main() {
     );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('license_activation_key', 'CLE-PRIVEE-APPAREIL');
+    await prefs.setString('license_key', 'CLE-LICENCE');
+    await prefs.setInt('license_activated_at_ms', 12345);
     await prefs.setString('license_device_identifier', 'IDENTIFIANT-APPAREIL');
 
     final json = await service.createBackupJson();
     expect(json, isNot(contains('license_activation_key')));
+    expect(json, isNot(contains('license_key')));
+    expect(json, isNot(contains('license_activated_at_ms')));
     expect(json, isNot(contains('CLE-PRIVEE-APPAREIL')));
+    expect(json, isNot(contains('CLE-LICENCE')));
     await service.restoreFromJson(json);
 
     expect(prefs.getString('license_activation_key'), 'CLE-PRIVEE-APPAREIL');
+    expect(prefs.getString('license_key'), 'CLE-LICENCE');
+    expect(prefs.getInt('license_activated_at_ms'), 12345);
     expect(
       prefs.getString('license_device_identifier'),
       'IDENTIFIANT-APPAREIL',
@@ -162,8 +170,7 @@ void main() {
     addTearDown(() => temp.delete(recursive: true));
     final store = ProductImageStore(documentsDirectory: () async => temp);
     await store.ensureDirectory();
-    await store.writeBytes(
-        'photo.jpg', Uint8List.fromList(<int>[1, 2, 3, 4]));
+    await store.writeBytes('photo.jpg', Uint8List.fromList(<int>[1, 2, 3, 4]));
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(Constants.receiptSettingsKey, '{"showLogo":false}');
@@ -193,9 +200,8 @@ void main() {
     await ProductService().saveProducts([]);
     await prefs.remove(Constants.receiptSettingsKey);
     await prefs.remove('document_settings');
-    final imageFile =
-        File('${temp.path}${Platform.pathSeparator}product_images'
-            '${Platform.pathSeparator}photo.jpg');
+    final imageFile = File('${temp.path}${Platform.pathSeparator}product_images'
+        '${Platform.pathSeparator}photo.jpg');
     await imageFile.delete();
 
     final result = await service.restoreFromJson(json);
@@ -204,14 +210,12 @@ void main() {
 
     expect(await imageFile.exists(), isTrue);
     expect(await imageFile.readAsBytes(), <int>[1, 2, 3, 4]);
-    expect((await ProductService().loadProducts()).single.imagePath,
-        'photo.jpg');
-    expect(prefs.getString(Constants.receiptSettingsKey),
-        '{"showLogo":false}');
+    expect(
+        (await ProductService().loadProducts()).single.imagePath, 'photo.jpg');
+    expect(prefs.getString(Constants.receiptSettingsKey), '{"showLogo":false}');
     expect(prefs.getString('document_settings'), '{"paper":"A4"}');
 
-    final backups = Directory(
-            '${temp.path}${Platform.pathSeparator}backups')
+    final backups = Directory('${temp.path}${Platform.pathSeparator}backups')
         .listSync()
         .whereType<File>()
         .toList();
