@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../config/edition.dart';
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
@@ -117,7 +118,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: AppSpacing.xl),
                       Text(
-                        'Accès Administrateur',
+                        Edition.current.isClient
+                            ? 'Connexion'
+                            : 'Accès Administrateur',
                         textAlign: TextAlign.center,
                         style: textTheme.headlineSmall?.copyWith(
                           color: colors.textStrong,
@@ -187,8 +190,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: colors.danger.withValues(alpha: 0.10),
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.sm),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
                             border: Border.all(
                               color: colors.danger.withValues(alpha: 0.35),
                             ),

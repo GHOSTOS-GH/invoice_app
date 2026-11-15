@@ -89,6 +89,18 @@ class _SecurityPageState extends State<SecurityPage> {
               'à la fin. Code : 4 à 12 caractères.';
         });
         break;
+      case CredentialChangeResult.passwordAlreadyEnabled:
+        setState(() {
+          _isSaving = false;
+          _error = 'La protection par mot de passe est déjà activée.';
+        });
+        break;
+      case CredentialChangeResult.passwordNotEnabled:
+        setState(() {
+          _isSaving = false;
+          _error = 'La protection par mot de passe n’est pas activée.';
+        });
+        break;
     }
   }
 

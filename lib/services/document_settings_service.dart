@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/edition.dart';
 import '../models/document_settings.dart';
 import '../models/receipt_settings.dart';
 import '../utils/constants.dart';
@@ -18,9 +19,11 @@ import 'receipt_settings_service.dart';
 
 class DocumentSettingsService {
   DocumentSettingsService({
+    Edition? edition,
     Future<Directory> Function()? documentsDirectory,
     Future<ReceiptSettings> Function()? receiptSettingsLoader,
-  })  : _documentsDirectory =
+  })  : _edition = edition ?? Edition.current,
+        _documentsDirectory =
             documentsDirectory ?? getApplicationDocumentsDirectory,
         _receiptSettingsLoader =
             receiptSettingsLoader ?? ReceiptSettingsService().loadSettings;
@@ -35,8 +38,11 @@ class DocumentSettingsService {
 
   /// Notifié à chaque chargement / enregistrement des réglages.
   static final ValueNotifier<DocumentSettings> settingsNotifier =
-      ValueNotifier<DocumentSettings>(DocumentSettings.defaults());
+      ValueNotifier<DocumentSettings>(
+    DocumentSettings.defaultsFor(Edition.current),
+  );
 
+  final Edition _edition;
   final Future<Directory> Function() _documentsDirectory;
   final Future<ReceiptSettings> Function() _receiptSettingsLoader;
 
@@ -69,23 +75,24 @@ class DocumentSettingsService {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
-        return DocumentSettings.fromJson(decoded);
+        return DocumentSettings.fromJson(decoded, edition: _edition);
       }
       if (decoded is Map) {
         return DocumentSettings.fromJson(
           decoded.map((key, value) => MapEntry('$key', value)),
+          edition: _edition,
         );
       }
     } catch (error) {
       debugPrint('DocumentSettingsService : JSON illisible ($error)');
     }
-    return DocumentSettings.defaults();
+    return DocumentSettings.defaultsFor(_edition);
   }
 
   /// Valeurs par défaut, complétées par ce qui existe déjà dans les réglages
   /// du reçu thermique (nom, adresse, téléphone, NINEA / RC).
   Future<DocumentSettings> _seededFromReceipt() async {
-    const defaults = DocumentSettings();
+    final defaults = DocumentSettings.defaultsFor(_edition);
     ReceiptSettings receipt;
     try {
       receipt = await _receiptSettingsLoader();
@@ -115,7 +122,7 @@ class DocumentSettingsService {
 
   /// Rétablit tous les réglages par défaut.
   Future<DocumentSettings> resetToDefaults() async {
-    const defaults = DocumentSettings();
+    final defaults = DocumentSettings.defaultsFor(_edition);
     await saveSettings(defaults);
     return defaults;
   }

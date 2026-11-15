@@ -238,8 +238,25 @@ lib/
 ```bash
 cd invoice_app
 flutter pub get
-flutter run
+flutter run --flavor admin --dart-define=EDITION=admin
 ```
+
+### Éditions Android
+
+L'édition `admin` conserve l'identifiant `com.example.invoice_app` et la
+signature actuelle. L'édition `client` est publiée sous
+`com.ghostos.facturier` avec le nom « Facturier ». Les commandes de build
+doivent préciser le flavor :
+
+```bash
+flutter build apk --release --flavor admin --dart-define=EDITION=admin
+flutter build apk --release --flavor client --dart-define=EDITION=client --obfuscate --split-debug-info=build/symbols
+```
+
+Pour signer l'édition client avec une clé de publication, créer
+`android/key.properties` avec `storeFile`, `storePassword`, `keyAlias` et
+`keyPassword`. En son absence, le build client utilise la signature debug et
+émet un avertissement ; ce APK n'est pas destiné à une publication.
 
 ## 💾 Stockage des données
 
@@ -308,7 +325,7 @@ flutter test
 - **3 tests de focus** (`test/focus_test.dart`) : l'observateur de navigation défocalise à chaque page, et le clavier ne se rouvre ni au retour du détail ni au changement d'onglet
 - **10 tests de robustesse** (`test/robustesse_test.dart`) : 1 000 factures, débordements de texte, rotation, très grands montants, etc.
 - **Tests existants** : modèles, services, écrans, PDF, legacy storage (`invoice_money_test`, `backup_service_test`, `invoice_repository_test`, `client_price_index_test`, `document_settings_test`, `pdf_document_test`, `receipt_builder_test`, `screens_responsive_test`, `legacy_storage_test`, `widget_test`…)
-- **Total : 212 tests, ~3 min**
+- **Total : 223 tests, ~3 min**
 
 ## 🖨️ Impression thermique (ESC/POS)
 

@@ -2,6 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'config/app_gate.dart';
+import 'config/edition.dart';
+import 'screens/client_flow_placeholder.dart';
 import 'screens/login_screen.dart';
 import 'screens/new_invoice_screen.dart';
 import 'screens/history_screen.dart';
@@ -58,7 +61,7 @@ class _InvoiceAppState extends State<InvoiceApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Gestion de Factures',
+      title: Edition.current.appName,
       debugShowCheckedModeBanner: false,
       locale: const Locale('fr', 'FR'),
       supportedLocales: const [Locale('fr', 'FR'), Locale('en')],
@@ -85,7 +88,7 @@ class AuthChecker extends StatefulWidget {
 class _AuthCheckerState extends State<AuthChecker> {
   final AuthService _authService = AuthService();
   bool _isLoading = true;
-  bool _isAuthenticated = false;
+  late AppGateState _gateState;
 
   @override
   void initState() {
@@ -95,9 +98,14 @@ class _AuthCheckerState extends State<AuthChecker> {
 
   Future<void> _checkAuth() async {
     final authenticated = await _authService.isAuthenticatedToday();
+    final passwordEnabled = await _authService.isPasswordEnabled;
     if (!mounted) return;
     setState(() {
-      _isAuthenticated = authenticated;
+      _gateState = AppGateState(
+        edition: Edition.current,
+        isPasswordEnabled: passwordEnabled,
+        isAuthenticatedToday: authenticated,
+      );
       _isLoading = false;
     });
   }
@@ -107,23 +115,53 @@ class _AuthCheckerState extends State<AuthChecker> {
     if (_isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (_isAuthenticated) {
-      return MainScreen(onLogout: _onLogout);
-    } else {
-      return LoginScreen(onLoginSuccess: _onLoginSuccess);
+    switch (AppGate.resolve(_gateState)) {
+      case AppGateDestination.login:
+        return LoginScreen(onLoginSuccess: _onLoginSuccess);
+      case AppGateDestination.principal:
+        return MainScreen(onLogout: _onLogout);
+      case AppGateDestination.principalDemo:
+        return const MainScreen(isDemo: true);
+      case AppGateDestination.license:
+        return const ClientFlowPlaceholder(
+          title: 'Licence',
+          description: 'Écran de licence — à venir.',
+          icon: Icons.verified_user_outlined,
+        );
+      case AppGateDestination.assistant:
+        return const ClientFlowPlaceholder(
+          title: 'Bienvenue',
+          description: 'Assistant de démarrage — à venir.',
+          icon: Icons.waving_hand_outlined,
+        );
+      case AppGateDestination.tutorial:
+        return const ClientFlowPlaceholder(
+          title: 'Guide d’utilisation',
+          description: 'Tutoriel — à venir.',
+          icon: Icons.menu_book_outlined,
+        );
     }
   }
 
-  void _onLoginSuccess() => setState(() => _isAuthenticated = true);
+  void _onLoginSuccess() {
+    setState(() {
+      _gateState = _gateState.copyWith(isAuthenticatedToday: true);
+    });
+  }
 
-  void _onLogout() => setState(() => _isAuthenticated = false);
+  void _onLogout() {
+    setState(() {
+      _gateState = _gateState.copyWith(isAuthenticatedToday: false);
+    });
+  }
 }
 
 class MainScreen extends StatefulWidget {
   /// Appelé après une déconnexion depuis les paramètres.
   final VoidCallback? onLogout;
+  final bool isDemo;
 
-  const MainScreen({super.key, this.onLogout});
+  const MainScreen({super.key, this.onLogout, this.isDemo = false});
   @override
   State<MainScreen> createState() => _MainScreenState();
 }
@@ -151,7 +189,19 @@ class _MainScreenState extends State<MainScreen> {
     ];
 
     return Scaffold(
-      body: LazyIndexedStack(index: _currentIndex, children: screens),
+      body: widget.isDemo
+          ? Column(
+              children: [
+                const DemoBanner(),
+                Expanded(
+                  child: LazyIndexedStack(
+                    index: _currentIndex,
+                    children: screens,
+                  ),
+                ),
+              ],
+            )
+          : LazyIndexedStack(index: _currentIndex, children: screens),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
         onDestinationSelected: (index) {
