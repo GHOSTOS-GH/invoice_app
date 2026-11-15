@@ -55,11 +55,13 @@ Future<Uint8List> _pdf(
   Invoice invoice, {
   DocumentSettings settings = const DocumentSettings(),
   DocumentImageFormat format = DocumentImageFormat.a4,
+  bool isDemo = false,
 }) =>
     const InvoicePdfBuilder().build(
       invoice,
       settings: settings,
       imageFormat: format,
+      isDemo: isDemo,
     );
 
 void main() {
@@ -104,7 +106,8 @@ void main() {
     test('notes très longues : PDF valide', () async {
       final notes = List<String>.generate(
         40,
-        (index) => 'Ligne de note numéro $index avec des précisions de livraison.',
+        (index) =>
+            'Ligne de note numéro $index avec des précisions de livraison.',
       ).join('\n');
       final bytes = await _pdf(_invoice(notes: notes));
       expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
@@ -155,6 +158,24 @@ void main() {
       expect(_pageCount(bytes), greaterThan(1));
     });
 
+    test('le réglage Filigrane contrôle aussi la mention de démo', () async {
+      final invoice = _invoice();
+      final withWatermark = await _pdf(
+        invoice,
+        settings: const DocumentSettings(showWatermark: true),
+        isDemo: true,
+      );
+      final withoutWatermark = await _pdf(
+        invoice,
+        settings: const DocumentSettings(showWatermark: false),
+        isDemo: true,
+      );
+
+      expect(String.fromCharCodes(withWatermark.take(5)), '%PDF-');
+      expect(String.fromCharCodes(withoutWatermark.take(5)), '%PDF-');
+      expect(withWatermark, isNot(equals(withoutWatermark)));
+    });
+
     test('tous les interrupteurs à true : document complet valide', () async {
       const settings = DocumentSettings(
         showLogo: true,
@@ -189,7 +210,8 @@ void main() {
       for (final template in DocumentTemplate.values) {
         final bytes = await _pdf(
           _invoice(itemCount: 4),
-          settings: DocumentSettings(template: template, accentColor: 0xFF0D9488),
+          settings:
+              DocumentSettings(template: template, accentColor: 0xFF0D9488),
         );
         expect(
           String.fromCharCodes(bytes.take(5)),
@@ -229,7 +251,9 @@ void main() {
 
     test('hauteur estimée par excès : 330 + 40 × articles (+120)', () {
       const settings = DocumentSettings();
-      expect(InvoicePdfBuilder.estimateLongHeight(_invoice(itemCount: 3), settings),
+      expect(
+          InvoicePdfBuilder.estimateLongHeight(
+              _invoice(itemCount: 3), settings),
           330 + 120 + 120);
       expect(
         InvoicePdfBuilder.estimateLongHeight(

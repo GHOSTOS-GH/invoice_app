@@ -19,6 +19,7 @@ import 'package:printing/printing.dart';
 
 import '../models/document_settings.dart';
 import '../models/invoice.dart';
+import 'demo_service.dart';
 import 'document_settings_service.dart';
 import 'pdf/invoice_pdf_builder.dart';
 import 'pdf_service.dart';
@@ -244,14 +245,17 @@ class InvoiceImageService implements InvoiceImageRenderer {
     DocumentImageFormat? imageFormat,
     InvoiceOutputFormat output = InvoiceOutputFormat.png,
     int? jpgQuality,
+    bool? isDemo,
   }) async {
     final effectiveSettings = settings ?? await _settingsLoader();
+    final demoMode = isDemo ?? DemoService.instance.isActive;
     final key = _cacheKey(
       invoice,
       effectiveSettings,
       imageFormat,
       output,
       jpgQuality,
+      demoMode,
     );
     // Deux demandes identiques simultanées ne produisent qu'un seul rendu.
     final existing = _pending[key];
@@ -263,6 +267,7 @@ class InvoiceImageService implements InvoiceImageRenderer {
       imageFormat: imageFormat,
       output: output,
       jpgQuality: jpgQuality,
+      isDemo: demoMode,
     );
     _pending[key] = future;
     return future.whenComplete(() => _pending.remove(key));
@@ -274,6 +279,7 @@ class InvoiceImageService implements InvoiceImageRenderer {
     DocumentImageFormat? imageFormat,
     InvoiceOutputFormat output,
     int? jpgQuality,
+    bool isDemo,
   ) {
     final payload = <Object?>[
       jsonEncode(invoice.toJson()),
@@ -281,6 +287,7 @@ class InvoiceImageService implements InvoiceImageRenderer {
       imageFormat?.name,
       output.name,
       jpgQuality,
+      isDemo,
     ].join('|');
     return sha256.convert(utf8.encode(payload)).toString();
   }
@@ -291,6 +298,7 @@ class InvoiceImageService implements InvoiceImageRenderer {
     DocumentImageFormat? imageFormat,
     InvoiceOutputFormat output = InvoiceOutputFormat.png,
     int? jpgQuality,
+    bool isDemo = false,
   }) async {
     var format = imageFormat ?? effectiveSettings.imageFormat;
     var forcedA4 = false;
@@ -310,7 +318,8 @@ class InvoiceImageService implements InvoiceImageRenderer {
     final encodeKey =
         output == InvoiceOutputFormat.jpg ? 'jpg:$quality' : 'png';
 
-    final documentKey = _documentKey(invoice, effectiveSettings, format, dpi);
+    final documentKey =
+        _documentKey(invoice, effectiveSettings, format, dpi, isDemo);
     var document = _lookup(documentKey);
     if (document == null) {
       document = await _buildDocument(
@@ -318,6 +327,7 @@ class InvoiceImageService implements InvoiceImageRenderer {
         effectiveSettings,
         format,
         dpi,
+        isDemo,
       );
       _remember(documentKey, document);
     }
@@ -394,12 +404,14 @@ class InvoiceImageService implements InvoiceImageRenderer {
     DocumentSettings settings,
     DocumentImageFormat format,
     double dpi,
+    bool isDemo,
   ) async {
     final pdfWatch = Stopwatch()..start();
     final pdf = await _pdfService.generatePdf(
       invoice,
       settings: settings,
       imageFormat: format,
+      isDemo: isDemo,
     );
     pdfWatch.stop();
 
@@ -436,12 +448,14 @@ class InvoiceImageService implements InvoiceImageRenderer {
     DocumentSettings settings,
     DocumentImageFormat format,
     double dpi,
+    bool isDemo,
   ) {
     final payload = <Object?>[
       jsonEncode(invoice.toJson()),
       jsonEncode(settings.toJson()),
       format.name,
       dpi,
+      isDemo,
     ].join('|');
     return sha256.convert(utf8.encode(payload)).toString();
   }

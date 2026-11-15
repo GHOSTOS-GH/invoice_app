@@ -17,6 +17,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/document_settings.dart';
 import '../models/invoice.dart';
+import 'demo_service.dart';
 import 'document_settings_service.dart';
 import 'invoice_image_service.dart';
 import 'pdf/invoice_pdf_builder.dart';
@@ -44,9 +45,11 @@ class PdfService {
     Invoice invoice, {
     DocumentSettings? settings,
     DocumentImageFormat imageFormat = DocumentImageFormat.a4,
+    bool? isDemo,
   }) async {
     final effective = settings ?? DocumentSettingsService.settingsNotifier.value;
-    final key = _pdfKey(invoice, effective, imageFormat);
+    final demoMode = isDemo ?? DemoService.instance.isActive;
+    final key = _pdfKey(invoice, effective, imageFormat, demoMode);
 
     final cached = _pdfCache.remove(key);
     if (cached != null) {
@@ -60,6 +63,7 @@ class PdfService {
       invoice,
       settings: effective,
       imageFormat: imageFormat,
+      isDemo: demoMode,
     );
     watch.stop();
     debugPrint(
@@ -78,11 +82,13 @@ class PdfService {
     Invoice invoice,
     DocumentSettings settings,
     DocumentImageFormat imageFormat,
+    bool isDemo,
   ) {
     final payload = <Object?>[
       jsonEncode(invoice.toJson()),
       jsonEncode(settings.toJson()),
       imageFormat.name,
+      isDemo,
     ].join('|');
     return sha256.convert(utf8.encode(payload)).toString();
   }

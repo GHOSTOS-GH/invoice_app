@@ -94,6 +94,8 @@ L'état de référence du projet (versions, `flutter analyze`, `flutter test`) e
 ### 🔐 Sécurité & accès
 - Écran de connexion administrateur (connexion requise une fois par jour)
 - Identifiants par défaut : `Admin` / `0000` (modifiables dans `lib/utils/constants.dart`)
+- Édition client activable hors ligne par une clé Ed25519 liée au code de demande de l’appareil
+- Démo de 30 minutes avec compte à rebours ; la mention DÉMO suit le réglage Filigrane
 
 ### 💾 Sauvegarde & export des données
 - **Export CSV** : toutes les factures (une ligne par article), séparateur `;` compatible Excel FR et BOM UTF-8 pour les accents ; 13 colonnes dont les totaux de facture et les notes, remplis **uniquement sur la première ligne** de chaque facture pour ne pas fausser les sommes du tableur
@@ -206,6 +208,9 @@ lib/
 - **flutter** : Framework UI
 - **flutter_localizations** : Interface en français
 - **shared_preferences** : Stockage local persistant
+- **cryptography** : signatures Ed25519 pour les licences hors ligne
+- **url_launcher** : ouverture des contacts d’activation
+- **license_core** : package Dart local pour codes Crockford et vérification/signature
 - **intl** : Formatage des dates et nombres en français
 - **pdf** + **printing** : Génération PDF et rasterisation PNG
 - **share_plus** : Partage natif des fichiers
@@ -229,7 +234,7 @@ lib/
 ## 🚀 Installation et lancement
 
 ### Prérequis
-- Flutter SDK 3.0 ou supérieur
+- Flutter SDK 3.44 ou supérieur (Dart 3.12)
 - Android Studio / VS Code avec extensions Flutter
 - Émulateur Android ou appareil physique
 
@@ -250,8 +255,20 @@ doivent préciser le flavor :
 
 ```bash
 flutter build apk --release --flavor admin --dart-define=EDITION=admin
-flutter build apk --release --flavor client --dart-define=EDITION=client --obfuscate --split-debug-info=build/symbols
+flutter build apk --release --flavor client --dart-define=EDITION=client --dart-define=LICENSE_PUBLIC_KEY=VOTRE_CLE_PUBLIQUE_CROCKFORD --obfuscate --split-debug-info=build/symbols
 ```
+
+`LICENSE_PUBLIC_KEY` doit être la clé publique Ed25519 encodée en Base32 Crockford
+(32 octets). La clé privée utilisée pour signer les clés d’activation ne doit
+jamais être intégrée à l’application ni publiée dans le dépôt. Sans cette
+configuration, l’édition client reste en mode démo et signale que l’activation
+n’est pas configurée. Les données de licence ne sont ni exportées ni restaurées
+par les sauvegardes JSON.
+
+L’outil d’émission hors application peut utiliser `LicenseSigner` du package
+`license_core` : analyser le code communiqué avec `RequestCode.parse`, puis
+signer ce code avec une graine Ed25519 de 32 octets conservée hors de
+l’application et du dépôt.
 
 Pour signer l'édition client avec une clé de publication, créer
 `android/key.properties` avec `storeFile`, `storePassword`, `keyAlias` et

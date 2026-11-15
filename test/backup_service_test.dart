@@ -131,6 +131,31 @@ void main() {
     expect(historyProducts, contains('Article 1'));
   });
 
+  test('les identifiants de licence ne sont ni exportés ni restaurés',
+      () async {
+    final temp = await Directory.systemTemp.createTemp('invoice_backup_license_');
+    addTearDown(() => temp.delete(recursive: true));
+    final store = ProductImageStore(documentsDirectory: () async => temp);
+    final service = BackupService(
+      imageStore: store,
+      documentsDirectory: () async => temp,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('license_activation_key', 'CLE-PRIVEE-APPAREIL');
+    await prefs.setString('license_device_identifier', 'IDENTIFIANT-APPAREIL');
+
+    final json = await service.createBackupJson();
+    expect(json, isNot(contains('license_activation_key')));
+    expect(json, isNot(contains('CLE-PRIVEE-APPAREIL')));
+    await service.restoreFromJson(json);
+
+    expect(prefs.getString('license_activation_key'), 'CLE-PRIVEE-APPAREIL');
+    expect(
+      prefs.getString('license_device_identifier'),
+      'IDENTIFIANT-APPAREIL',
+    );
+  });
+
   test('aller-retour v2 avec image, paramètres et sauvegarde de sécurité',
       () async {
     final temp = await Directory.systemTemp.createTemp('invoice_backup_');

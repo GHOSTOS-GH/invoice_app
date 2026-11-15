@@ -1,9 +1,11 @@
 // lib/main.dart
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'config/app_gate.dart';
 import 'config/edition.dart';
+import 'screens/activation_screen.dart';
 import 'screens/client_flow_placeholder.dart';
 import 'screens/login_screen.dart';
 import 'screens/new_invoice_screen.dart';
@@ -11,8 +13,10 @@ import 'screens/history_screen.dart';
 import 'screens/stats_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/auth_service.dart';
+import 'services/demo_service.dart';
 import 'services/document_settings_service.dart';
 import 'services/invoice_repository.dart';
+import 'services/license_service.dart';
 import 'services/product_image_store.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
@@ -87,8 +91,12 @@ class AuthChecker extends StatefulWidget {
 
 class _AuthCheckerState extends State<AuthChecker> {
   final AuthService _authService = AuthService();
+  final LicenseService _licenseService = LicenseService();
+  final DemoService _demoService = DemoService.instance;
   bool _isLoading = true;
   late AppGateState _gateState;
+  LicenseSnapshot? _licenseSnapshot;
+  String? _gateError;
 
   @override
   void initState() {
@@ -97,15 +105,48 @@ class _AuthCheckerState extends State<AuthChecker> {
   }
 
   Future<void> _checkAuth() async {
-    final authenticated = await _authService.isAuthenticatedToday();
-    final passwordEnabled = await _authService.isPasswordEnabled;
+    LicenseSnapshot? licenseSnapshot;
+    var demoRemaining = Duration.zero;
+    try {
+      if (Edition.current.isClient) {
+        licenseSnapshot = await _licenseService.load();
+        if (!mounted) return;
+
+        if (!licenseSnapshot.isLicensed) {
+          demoRemaining = await _demoService.initialize();
+          if (!mounted) return;
+        }
+      }
+
+      final authenticated = await _authService.isAuthenticatedToday();
+      if (!mounted) return;
+      final passwordEnabled = await _authService.isPasswordEnabled;
+      if (!mounted) return;
+      setState(() {
+        _licenseSnapshot = licenseSnapshot;
+        _gateError = null;
+        _gateState = AppGateState(
+          edition: Edition.current,
+          isLicensed: licenseSnapshot?.isLicensed ?? false,
+          demoRemaining: demoRemaining,
+          isPasswordEnabled: passwordEnabled,
+          isAuthenticatedToday: authenticated,
+        );
+        _isLoading = false;
+      });
+    } on LicenseIdentityException catch (error) {
+      _setGateError(error.message);
+    } on PlatformException catch (error) {
+      _setGateError('Erreur de stockage : ${error.message}');
+    } on MissingPluginException {
+      _setGateError('Un service de stockage requis est indisponible.');
+    }
+  }
+
+  void _setGateError(String message) {
     if (!mounted) return;
     setState(() {
-      _gateState = AppGateState(
-        edition: Edition.current,
-        isPasswordEnabled: passwordEnabled,
-        isAuthenticatedToday: authenticated,
-      );
+      _gateError = message;
       _isLoading = false;
     });
   }
@@ -115,18 +156,43 @@ class _AuthCheckerState extends State<AuthChecker> {
     if (_isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+    if (_gateError != null) {
+      return Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_gateError!, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _retry,
+                  child: const Text('Réessayer'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     switch (AppGate.resolve(_gateState)) {
       case AppGateDestination.login:
         return LoginScreen(onLoginSuccess: _onLoginSuccess);
       case AppGateDestination.principal:
         return MainScreen(onLogout: _onLogout);
       case AppGateDestination.principalDemo:
-        return const MainScreen(isDemo: true);
+        return MainScreen(
+          isDemo: true,
+          demoRemaining: _gateState.demoRemaining,
+          onDemoExpired: _onDemoExpired,
+          onActivateLicense: _openActivationScreen,
+        );
       case AppGateDestination.license:
-        return const ClientFlowPlaceholder(
-          title: 'Licence',
-          description: 'Écran de licence — à venir.',
-          icon: Icons.verified_user_outlined,
+        return ActivationScreen(
+          service: _licenseService,
+          snapshot: _licenseSnapshot!,
+          onActivated: _checkAuth,
         );
       case AppGateDestination.assistant:
         return const ClientFlowPlaceholder(
@@ -142,6 +208,30 @@ class _AuthCheckerState extends State<AuthChecker> {
         );
     }
   }
+
+  Future<void> _retry() async {
+    setState(() {
+      _isLoading = true;
+      _gateError = null;
+    });
+    await _checkAuth();
+  }
+
+  void _openActivationScreen() {
+    final snapshot = _licenseSnapshot;
+    if (snapshot == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ActivationScreen(
+          service: _licenseService,
+          snapshot: snapshot,
+          onActivated: _checkAuth,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onDemoExpired() => _checkAuth();
 
   void _onLoginSuccess() {
     setState(() {
@@ -160,8 +250,18 @@ class MainScreen extends StatefulWidget {
   /// Appelé après une déconnexion depuis les paramètres.
   final VoidCallback? onLogout;
   final bool isDemo;
+  final Duration demoRemaining;
+  final VoidCallback? onDemoExpired;
+  final VoidCallback? onActivateLicense;
 
-  const MainScreen({super.key, this.onLogout, this.isDemo = false});
+  const MainScreen({
+    super.key,
+    this.onLogout,
+    this.isDemo = false,
+    this.demoRemaining = Duration.zero,
+    this.onDemoExpired,
+    this.onActivateLicense,
+  });
   @override
   State<MainScreen> createState() => _MainScreenState();
 }
@@ -192,7 +292,11 @@ class _MainScreenState extends State<MainScreen> {
       body: widget.isDemo
           ? Column(
               children: [
-                const DemoBanner(),
+                DemoBanner(
+                  remaining: widget.demoRemaining,
+                  onExpired: widget.onDemoExpired ?? () {},
+                  onActivate: widget.onActivateLicense ?? () {},
+                ),
                 Expanded(
                   child: LazyIndexedStack(
                     index: _currentIndex,

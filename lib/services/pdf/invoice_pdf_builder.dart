@@ -37,6 +37,7 @@ class InvoicePdfBuilder {
     DocumentSettings settings = const DocumentSettings(),
     DocumentImageFormat imageFormat = DocumentImageFormat.a4,
     bool compress = true,
+    bool isDemo = false,
   }) async {
     final palette = PdfPalette.fromAccent(settings.accentColor);
     final theme = await PdfAssets.theme();
@@ -52,6 +53,7 @@ class InvoicePdfBuilder {
       palette: palette,
       logo: logo,
       watermark: watermark,
+      isDemo: isDemo,
       contentWidth: pageFormat.width - pageMargin * 2,
     );
 
@@ -122,6 +124,7 @@ class _InvoiceLayout {
     required this.palette,
     required this.logo,
     required this.watermark,
+    required this.isDemo,
     required this.contentWidth,
   });
 
@@ -130,6 +133,7 @@ class _InvoiceLayout {
   final PdfPalette palette;
   final pw.MemoryImage? logo;
   final pw.MemoryImage? watermark;
+  final bool isDemo;
   final double contentWidth;
 
   DocumentTemplate get _template => settings.template;
@@ -146,24 +150,45 @@ class _InvoiceLayout {
   // ---------------------------------------------------------------- fond
 
   pw.Widget background(pw.Context context) {
-    pw.Widget? layer;
+    final layers = <pw.Widget>[];
     if (watermark != null) {
-      layer = pw.Stack(
-        children: [
-          pw.Positioned.fill(
-            child: pw.Center(
-              child: pw.Transform.rotate(
-                angle: -0.45,
-                child: pw.Opacity(
-                  opacity: settings.watermarkOpacity,
-                  child: pw.Image(watermark!, width: 360),
+      layers.add(
+        pw.Positioned.fill(
+          child: pw.Center(
+            child: pw.Transform.rotate(
+              angle: -0.45,
+              child: pw.Opacity(
+                opacity: settings.watermarkOpacity,
+                child: pw.Image(watermark!, width: 360),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (isDemo && settings.showWatermark) {
+      layers.add(
+        pw.Positioned.fill(
+          child: pw.Center(
+            child: pw.Transform.rotate(
+              angle: -0.45,
+              child: pw.Opacity(
+                opacity: settings.watermarkOpacity,
+                child: pw.Text(
+                  'DÉMO',
+                  style: pw.TextStyle(
+                    color: palette.accent,
+                    fontSize: 64,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
                 ),
               ),
             ),
           ),
-        ],
+        ),
       );
     }
+    final layer = layers.isEmpty ? null : pw.Stack(children: layers);
     return pw.FullPage(
       ignoreMargins: true,
       child: pw.Container(color: palette.white, child: layer),
