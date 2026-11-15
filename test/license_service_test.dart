@@ -78,6 +78,36 @@ void main() {
     );
   });
 
+  test('refuse la clé de test et signale une clé absente en release', () async {
+    final testKey = LicenseService(
+      deviceIdentifierProvider: () async => 'device-001',
+      publicKey: ' TEST_ONLY_NOT_FOR_SALE ',
+      isReleaseBuild: false,
+    );
+    final testSnapshot = await testKey.load();
+    expect(testSnapshot.isConfigured, isFalse);
+    expect(testSnapshot.configurationError, contains('clé de test'));
+    expect(
+      await testKey.activate('INVALID'),
+      LicenseActivationResult.configurationMissing,
+    );
+
+    final releaseWithoutKey = LicenseService(
+      deviceIdentifierProvider: () async => 'device-001',
+      publicKey: '',
+      isReleaseBuild: true,
+    );
+    final releaseSnapshot = await releaseWithoutKey.load();
+    expect(releaseSnapshot.isConfigured, isFalse);
+    expect(releaseSnapshot.configurationError, contains('LICENSE_PUBLIC_KEY'));
+    expect(
+        releaseSnapshot.configurationError, contains('build de publication'));
+    expect(
+      await releaseWithoutKey.activate('INVALID'),
+      LicenseActivationResult.configurationMissing,
+    );
+  });
+
   test('un identifiant Android défectueux utilise un repli persistant',
       () async {
     final service = LicenseService(

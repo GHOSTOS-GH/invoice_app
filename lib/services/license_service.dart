@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart';
 import 'package:license_core/license_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -57,12 +58,14 @@ class LicenseService {
     DeviceIdentityProvider? deviceIdentityProvider,
     PreferencesProvider? preferencesProvider,
     String publicKey = _configuredPublicKey,
+    bool? isReleaseBuild,
     DateTime Function()? clock,
   })  : _deviceIdentifierProvider = deviceIdentifierProvider,
         _deviceIdentityProvider = deviceIdentityProvider,
         _preferencesProvider =
             preferencesProvider ?? SharedPreferences.getInstance,
         _publicKey = publicKey,
+        _isReleaseBuild = isReleaseBuild ?? kReleaseMode,
         _clock = clock ?? DateTime.now;
 
   static const String _configuredPublicKey =
@@ -78,6 +81,7 @@ class LicenseService {
   final DeviceIdentityProvider? _deviceIdentityProvider;
   final PreferencesProvider _preferencesProvider;
   final String _publicKey;
+  final bool _isReleaseBuild;
   final DateTime Function() _clock;
 
   Future<LicenseSnapshot> load() async {
@@ -190,15 +194,27 @@ class LicenseService {
   }
 
   ({List<int>? key, String? error}) _decodePublicKey() {
-    if (_publicKey.trim().isEmpty) {
+    final configuredKey = _publicKey.trim();
+    if (configuredKey.toUpperCase() == 'TEST_ONLY_NOT_FOR_SALE') {
       return (
         key: null,
-        error: 'Cette édition client n’est pas configurée pour l’activation.',
+        error:
+            'Cette édition utilise une clé de test et ne peut pas être vendue.',
+      );
+    }
+
+    if (configuredKey.isEmpty) {
+      return (
+        key: null,
+        error: _isReleaseBuild
+            ? 'LICENSE_PUBLIC_KEY est vide dans ce build de publication. '
+                'Cette édition ne peut pas être vendue.'
+            : 'Cette édition client n’est pas configurée pour l’activation.',
       );
     }
 
     try {
-      final bytes = CrockfordBase32.decode(_publicKey);
+      final bytes = CrockfordBase32.decode(configuredKey);
       if (bytes.length != 32) {
         return (
           key: null,

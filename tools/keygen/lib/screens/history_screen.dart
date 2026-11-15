@@ -14,11 +14,14 @@ class HistoryScreen extends StatefulWidget {
     required this.service,
     required this.revision,
     required this.onChanged,
+    this.onShareFile,
   });
 
   final HistoryService service;
   final int revision;
   final VoidCallback onChanged;
+  final Future<void> Function(Uint8List bytes, String name, String mimeType)?
+  onShareFile;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -199,6 +202,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _shareFile(Uint8List bytes, String name, String mimeType) async {
+    final onShareFile = widget.onShareFile;
+    if (onShareFile != null) {
+      await onShareFile(bytes, name, mimeType);
+      return;
+    }
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile.fromData(bytes, name: name, mimeType: mimeType)],
