@@ -27,6 +27,15 @@ class LicenseSigner {
     return await pair.extractPublicKey();
   }
 
+  Future<String> publicKeyFingerprint() async {
+    final publicKey = await extractPublicKey();
+    final digest = await Sha256().hash(publicKey.bytes);
+    return digest.bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join()
+        .toUpperCase();
+  }
+
   Future<ActivationKey> sign(
     RequestCode requestCode, {
     String productId = LicenseMessage.defaultProductId,
