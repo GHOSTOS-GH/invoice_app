@@ -49,3 +49,4 @@ app.*.map.json
 key.properties
 *.jks
 *.keystore
+packages/license_core/pubspec.lock
