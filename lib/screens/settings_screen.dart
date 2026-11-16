@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../config/edition.dart';
 import '../services/history_service.dart';
 import '../services/invoice_repository.dart';
 import '../services/product_service.dart';
@@ -15,10 +16,13 @@ import '../widgets/ui/section_header.dart';
 import 'settings/appearance_page.dart';
 import 'settings/backup_page.dart';
 import 'settings/document_page.dart';
+import 'settings/help_contact_page.dart';
+import 'settings/license_page.dart';
 import 'settings/name_history_page.dart';
 import 'settings/products_page.dart';
 import 'settings/receipt_page.dart';
 import 'settings/security_page.dart';
+import 'tutorial_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   /// Appelé après une restauration de données pour rafraîchir les autres écrans.
@@ -26,8 +30,16 @@ class SettingsScreen extends StatefulWidget {
 
   /// Appelé après une déconnexion (retour à l'écran de connexion).
   final VoidCallback? onLogout;
+  final Future<void> Function()? onPasswordChanged;
+  final Edition edition;
 
-  const SettingsScreen({super.key, this.onDataRestored, this.onLogout});
+  const SettingsScreen({
+    super.key,
+    this.onDataRestored,
+    this.onLogout,
+    this.onPasswordChanged,
+    this.edition = Edition.admin,
+  });
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -116,8 +128,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsTile(
         icon: Icons.picture_as_pdf_outlined,
         title: 'Facture (PDF & images)',
-        subtitle:
-            'Entreprise, éléments affichés, modèle, QR et images',
+        subtitle: 'Entreprise, éléments affichés, modèle, QR et images',
         onTap: () => _open(const DocumentSettingsPage()),
       ),
     ];
@@ -140,6 +151,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onTap: () => _open(
           BackupPage(onDataRestored: widget.onDataRestored),
         ),
+      ),
+    ];
+
+    final clientAccount = <Widget>[
+      _SettingsTile(
+        icon: Icons.verified_user_outlined,
+        title: 'Licence',
+        subtitle: 'Statut, code de demande et date d’activation',
+        onTap: () => _open(const ClientLicensePage()),
+      ),
+      _SettingsTile(
+        icon: Icons.support_agent_outlined,
+        title: 'Aide et contact',
+        subtitle: 'Téléphone, e-mail, WhatsApp et version',
+        onTap: () => _open(const HelpContactPage()),
       ),
     ];
 
@@ -196,11 +222,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SettingsTile(
                 icon: Icons.lock_outline,
                 title: 'Sécurité',
-                subtitle: 'Identifiant, code et déconnexion',
-                onTap: () => _open(SecurityPage(onLogout: widget.onLogout)),
+                subtitle: widget.edition.isClient
+                    ? 'Mot de passe quotidien et session'
+                    : 'Identifiant, code et déconnexion',
+                onTap: () => _open(
+                  SecurityPage(
+                    edition: widget.edition,
+                    onLogout: widget.onLogout,
+                    onPasswordChanged: widget.onPasswordChanged,
+                  ),
+                ),
+              ),
+              _SettingsTile(
+                icon: Icons.menu_book_outlined,
+                title: 'Guide d’utilisation',
+                subtitle: 'Découvrez les principales fonctionnalités',
+                onTap: () => _open(const TutorialScreen()),
               ),
             ],
           ),
+          if (widget.edition.isClient) ...[
+            const SizedBox(height: AppSpacing.lg),
+            _buildGroup(
+              title: 'Compte client',
+              icon: Icons.verified_user_outlined,
+              tiles: clientAccount,
+            ),
+          ],
           const SizedBox(height: AppSpacing.xl),
           Center(
             child: Text(

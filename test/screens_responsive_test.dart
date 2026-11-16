@@ -15,14 +15,18 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:invoice_app/main.dart' show InvoiceApp;
+import 'package:invoice_app/config/edition.dart';
 import 'package:invoice_app/models/invoice.dart';
 import 'package:invoice_app/screens/history_screen.dart';
 import 'package:invoice_app/screens/invoice_detail_screen.dart';
 import 'package:invoice_app/screens/login_screen.dart';
 import 'package:invoice_app/screens/new_invoice_screen.dart';
+import 'package:invoice_app/screens/onboarding_screen.dart';
 import 'package:invoice_app/screens/receipt_preview_screen.dart';
 import 'package:invoice_app/screens/settings/appearance_page.dart';
 import 'package:invoice_app/screens/settings/document_page.dart';
+import 'package:invoice_app/screens/settings/help_contact_page.dart';
+import 'package:invoice_app/screens/settings/license_page.dart';
 import 'package:invoice_app/screens/share_invoice_screen.dart';
 import 'package:invoice_app/models/document_settings.dart';
 import 'package:invoice_app/services/invoice_image_service.dart';
@@ -33,8 +37,10 @@ import 'package:invoice_app/screens/settings/receipt_page.dart';
 import 'package:invoice_app/screens/settings/security_page.dart';
 import 'package:invoice_app/screens/settings_screen.dart';
 import 'package:invoice_app/screens/stats_screen.dart';
+import 'package:invoice_app/screens/tutorial_screen.dart';
 import 'package:invoice_app/services/history_service.dart';
 import 'package:invoice_app/services/invoice_repository.dart';
+import 'package:invoice_app/services/license_service.dart';
 import 'package:invoice_app/services/receipt_settings_service.dart';
 import 'package:invoice_app/models/receipt_settings.dart';
 import 'package:invoice_app/theme/app_theme.dart';
@@ -330,6 +336,43 @@ void main() {
       await _walk(tester, 'Paramètres', const SettingsScreen());
     });
 
+    testWidgets('Paramètres client', (tester) async {
+      await _walk(
+        tester,
+        'Paramètres client',
+        const SettingsScreen(edition: Edition.client),
+      );
+    });
+
+    testWidgets('Assistant de démarrage', (tester) async {
+      await _walk(
+        tester,
+        'Assistant de démarrage',
+        OnboardingScreen(onCompleted: () async {}),
+      );
+    });
+
+    testWidgets('Guide d’utilisation', (tester) async {
+      await _walk(tester, 'Guide d’utilisation', const TutorialScreen());
+    });
+
+    testWidgets('Paramètres client → Licence', (tester) async {
+      await _walk(
+        tester,
+        'Licence',
+        ClientLicensePage(
+          service: LicenseService(
+            deviceIdentifierProvider: () async => 'responsive-device',
+            publicKey: '',
+          ),
+        ),
+      );
+    });
+
+    testWidgets('Paramètres client → Aide et contact', (tester) async {
+      await _walk(tester, 'Aide et contact', const HelpContactPage());
+    });
+
     testWidgets('Paramètres → Clients', (tester) async {
       await _walk(
         tester,
@@ -360,6 +403,14 @@ void main() {
 
     testWidgets('Paramètres → Sécurité', (tester) async {
       await _walk(tester, 'Sécurité', const SecurityPage());
+    });
+
+    testWidgets('Paramètres client → Sécurité', (tester) async {
+      await _walk(
+        tester,
+        'Sécurité client',
+        const SecurityPage(edition: Edition.client),
+      );
     });
 
     testWidgets('Paramètres → Reçu thermique', (tester) async {

@@ -532,7 +532,7 @@ class _DocumentSettingsPageState extends State<DocumentSettingsPage> {
         ),
         _switchTile(
           title: 'Filigrane',
-          subtitle: 'Logo en transparence sur le fond',
+          subtitle: 'Logo et mention DÉMO si applicable',
           value: settings.showWatermark,
           onChanged: (value) =>
               _save(settings.copyWith(showWatermark: value)),

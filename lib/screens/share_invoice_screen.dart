@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../models/document_settings.dart';
 import '../models/invoice.dart';
+import '../services/demo_service.dart';
 import '../services/document_settings_service.dart';
 import '../services/invoice_image_service.dart';
 import '../services/pdf_service.dart';
@@ -25,12 +26,14 @@ class ShareInvoiceScreen extends StatefulWidget {
     required this.invoice,
     this.pdfService,
     this.imageService,
+    this.demoService,
     this.settingsLoader,
   });
 
   final Invoice invoice;
   final PdfService? pdfService;
   final InvoiceImageRenderer? imageService;
+  final DemoService? demoService;
   final Future<DocumentSettings> Function()? settingsLoader;
 
   @override
@@ -38,9 +41,15 @@ class ShareInvoiceScreen extends StatefulWidget {
 }
 
 class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
-  late final PdfService _pdfService = widget.pdfService ?? PdfService();
-  late final InvoiceImageRenderer _imageService =
-      widget.imageService ?? InvoiceImageService.instance;
+  late final PdfService _pdfService =
+      widget.pdfService ?? PdfService(demoService: widget.demoService);
+  late final InvoiceImageRenderer _imageService = widget.imageService ??
+      (widget.demoService == null
+          ? InvoiceImageService.instance
+          : InvoiceImageService(
+              pdfService: _pdfService,
+              demoService: widget.demoService,
+            ));
 
   DocumentSettings? _settings;
   DocumentTemplate _template = DocumentTemplate.modern;
@@ -171,7 +180,10 @@ class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
   void _openReceipt() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ReceiptPreviewScreen(invoice: widget.invoice),
+        builder: (_) => ReceiptPreviewScreen(
+          invoice: widget.invoice,
+          demoService: widget.demoService,
+        ),
       ),
     );
   }

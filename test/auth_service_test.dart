@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:invoice_app/services/auth_service.dart';
+import 'package:invoice_app/config/edition.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -44,10 +45,8 @@ void main() {
     );
 
     final prefs = await SharedPreferences.getInstance();
-    final values = prefs
-        .getKeys()
-        .map((key) => prefs.get(key).toString())
-        .toList();
+    final values =
+        prefs.getKeys().map((key) => prefs.get(key).toString()).toList();
     expect(values.any((value) => value.contains('secret42')), isFalse);
     expect(values.any((value) => value == '0000'), isFalse);
   });
@@ -108,5 +107,61 @@ void main() {
 
     await auth.logout();
     expect(await auth.isAuthenticatedToday(), isFalse);
+  });
+
+  test('client ne possède aucun identifiant par défaut', () async {
+    final auth = AuthService(edition: Edition.client);
+
+    expect(await auth.isPasswordEnabled, isFalse);
+    expect(await auth.isAuthenticatedToday(), isTrue);
+    expect(await auth.login('Admin', '0000'), isFalse);
+    expect(await auth.login('Inconnu', '1234'), isFalse);
+  });
+
+  test('client active et désactive le mot de passe avec vérification',
+      () async {
+    final auth = AuthService(edition: Edition.client);
+
+    expect(
+      await auth.enablePassword('Boutique', '1234'),
+      CredentialChangeResult.success,
+    );
+    expect(await auth.isPasswordEnabled, isTrue);
+    expect(await auth.isAuthenticatedToday(), isFalse);
+    expect(await auth.login('Admin', '0000'), isFalse);
+    expect(await auth.login('Boutique', '1234'), isTrue);
+    expect(await auth.isAuthenticatedToday(), isTrue);
+
+    expect(
+      await auth.disablePassword('9999'),
+      CredentialChangeResult.wrongCurrentPassword,
+    );
+    expect(await auth.isPasswordEnabled, isTrue);
+    expect(
+      await auth.disablePassword('1234'),
+      CredentialChangeResult.success,
+    );
+    expect(await auth.isPasswordEnabled, isFalse);
+    expect(await auth.isAuthenticatedToday(), isTrue);
+    expect(await auth.login('Boutique', '1234'), isFalse);
+  });
+
+  test('client valide le format lors de l’activation du mot de passe',
+      () async {
+    final auth = AuthService(edition: Edition.client);
+
+    expect(
+      await auth.enablePassword(' Boutique', '1234'),
+      CredentialChangeResult.invalidFormat,
+    );
+    expect(
+      await auth.enablePassword('ab', '1234'),
+      CredentialChangeResult.invalidFormat,
+    );
+    expect(
+      await auth.enablePassword('Boutique', '123'),
+      CredentialChangeResult.invalidFormat,
+    );
+    expect(await auth.isPasswordEnabled, isFalse);
   });
 }

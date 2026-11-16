@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../config/edition.dart';
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
@@ -12,7 +13,15 @@ import '../widgets/ui/app_text_field.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback onLoginSuccess;
-  const LoginScreen({super.key, required this.onLoginSuccess});
+  final Edition? edition;
+  final AuthService? authService;
+
+  const LoginScreen({
+    super.key,
+    required this.onLoginSuccess,
+    this.edition,
+    this.authService,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -24,7 +33,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   final _usernameFocus = FocusNode();
   final _passwordFocus = FocusNode();
-  final AuthService _authService = AuthService();
+  late final Edition _edition = widget.edition ?? Edition.current;
+  late final AuthService _authService =
+      widget.authService ?? AuthService(edition: _edition);
   bool _isLoading = false;
   bool _obscurePassword = true;
   String? _errorMessage;
@@ -117,7 +128,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: AppSpacing.xl),
                       Text(
-                        'Accès Administrateur',
+                        _edition.isClient
+                            ? 'Connexion'
+                            : 'Accès Administrateur',
                         textAlign: TextAlign.center,
                         style: textTheme.headlineSmall?.copyWith(
                           color: colors.textStrong,
@@ -187,8 +200,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: colors.danger.withValues(alpha: 0.10),
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.sm),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
                             border: Border.all(
                               color: colors.danger.withValues(alpha: 0.35),
                             ),

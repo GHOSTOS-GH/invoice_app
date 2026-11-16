@@ -27,6 +27,9 @@ dependencies:
   qr_flutter: ^4.1.0
   permission_handler: ^13.0.1
   crypto: ^3.0.3
+  url_launcher: 6.3.3
+  license_core:
+    path: packages/license_core
 
 dev_dependencies:
   flutter_test:

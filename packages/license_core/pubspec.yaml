@@ -1,0 +1,10 @@
+name: license_core
+description: Core Dart pour codes de demande et clés d’activation Facturier.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  cryptography: ^2.9.0

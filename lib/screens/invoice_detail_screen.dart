@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../models/invoice.dart';
 import '../models/product.dart';
 import '../services/client_price_index.dart';
+import '../services/demo_service.dart';
 import '../services/invoice_image_service.dart';
 import '../services/invoice_repository.dart';
 import '../theme/app_colors.dart';
@@ -25,12 +26,14 @@ class InvoiceDetailScreen extends StatefulWidget {
   /// Moteur d'images transmis à l'écran de partage (remplaçable en test :
   /// la rastérisation native exige un appareil).
   final InvoiceImageRenderer? imageService;
+  final DemoService? demoService;
 
   const InvoiceDetailScreen({
     super.key,
     required this.invoice,
     required this.onInvoiceUpdated,
     this.imageService,
+    this.demoService,
   });
 
   @override
@@ -664,6 +667,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         builder: (_) => ShareInvoiceScreen(
           invoice: _invoice,
           imageService: widget.imageService,
+          demoService: widget.demoService,
         ),
       ),
     );

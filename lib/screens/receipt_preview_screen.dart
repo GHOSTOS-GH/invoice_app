@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 
 import '../models/invoice.dart';
 import '../services/bluetooth_printer_service.dart';
+import '../services/demo_service.dart';
 import '../services/network_printer_service.dart';
 import '../services/receipt_builder.dart';
 import '../services/receipt_settings_service.dart';
@@ -26,14 +27,22 @@ import '../widgets/ui/app_snack.dart';
 import '../widgets/ui/sheet_handle.dart';
 
 class ReceiptPreviewScreen extends StatefulWidget {
+  const ReceiptPreviewScreen({
+    super.key,
+    required this.invoice,
+    this.demoService,
+  });
+
   final Invoice invoice;
-  const ReceiptPreviewScreen({super.key, required this.invoice});
+  final DemoService? demoService;
 
   @override
   State<ReceiptPreviewScreen> createState() => _ReceiptPreviewScreenState();
 }
 
 class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
+  late final DemoService _demoService =
+      widget.demoService ?? DemoService.instance;
   final ReceiptSettingsService _settingsService = ReceiptSettingsService();
   final BluetoothPrinterService _bluetoothService = BluetoothPrinterService();
   final NetworkPrinterService _networkService = NetworkPrinterService();
@@ -203,6 +212,10 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
   }
 
   Future<void> _printBluetooth() async {
+    if (_demoService.isActive) {
+      _showSnack('L’impression est désactivée pendant la démo.', isError: true);
+      return;
+    }
     if (!_isAndroid) {
       _showSnack(
           "L'impression Bluetooth est disponible uniquement sur Android.",
@@ -226,6 +239,10 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
   }
 
   Future<void> _printWifi() async {
+    if (_demoService.isActive) {
+      _showSnack('L’impression est désactivée pendant la démo.', isError: true);
+      return;
+    }
     setState(() => _printingWifi = true);
     try {
       final future = _contentFuture;
@@ -256,6 +273,7 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final demoActive = _demoService.isActive;
     return Scaffold(
       backgroundColor: colors.canvas,
       appBar: AppBar(
@@ -264,7 +282,7 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
           IconButton(
             icon: const Icon(Icons.print),
             tooltip: 'Configurer l’imprimante',
-            onPressed: _openPrinterMenu,
+            onPressed: demoActive ? null : _openPrinterMenu,
           ),
           const SizedBox(width: AppSpacing.xs),
         ],
@@ -279,6 +297,18 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (demoActive)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    'Mode démo : l’impression des reçus est désactivée.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: colors.textMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               Center(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -294,7 +324,7 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              _buildInfoBar(content),
+              _buildInfoBar(content, demoActive: demoActive),
               const SizedBox(height: 12),
             ],
           );
@@ -315,7 +345,9 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed:
-                        _printingBt || _printingWifi ? null : _printBluetooth,
+                        demoActive || _printingBt || _printingWifi
+                            ? null
+                            : _printBluetooth,
                     icon: _printingBt
                         ? const SizedBox(
                             width: 18,
@@ -331,7 +363,9 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
               Expanded(
                 flex: _isAndroid ? 1 : 2,
                 child: FilledButton.icon(
-                  onPressed: _printingBt || _printingWifi ? null : _printWifi,
+                  onPressed: demoActive || _printingBt || _printingWifi
+                      ? null
+                      : _printWifi,
                   icon: _printingWifi
                       ? SizedBox(
                           width: 18,
@@ -352,7 +386,10 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
     );
   }
 
-  Widget _buildInfoBar(ReceiptContent content) {
+  Widget _buildInfoBar(
+    ReceiptContent content, {
+    required bool demoActive,
+  }) {
     final colors = AppColors.of(context);
     final settings = content.settings;
     return AppCard(
@@ -392,7 +429,7 @@ class _ReceiptPreviewScreenState extends State<ReceiptPreviewScreen> {
           const SizedBox(height: AppSpacing.sm),
           Center(
             child: TextButton.icon(
-              onPressed: _openPrinterMenu,
+              onPressed: demoActive ? null : _openPrinterMenu,
               icon: const Icon(Icons.tune, size: 18),
               label: const Text('Configurer les imprimantes'),
             ),

@@ -9,23 +9,38 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/edition.dart';
 import '../utils/constants.dart';
 
-/// Résultat d'un changement d'identifiants admin.
+/// Résultat des opérations de protection par identifiants.
 enum CredentialChangeResult {
   success,
   wrongCurrentPassword,
   invalidFormat,
+  passwordAlreadyEnabled,
+  passwordNotEnabled,
 }
 
 class AuthService {
+  AuthService({Edition? edition}) : _edition = edition ?? Edition.current;
+
   static const String _lastLoginDateKey = Constants.lastLoginDateKey;
   static const String _usernameKey = 'auth_username';
   static const String _saltKey = 'auth_salt';
   static const String _hashKey = 'auth_hash';
+  static const String _clientPasswordEnabledKey = 'client_password_enabled';
+
+  final Edition _edition;
+
+  Future<bool> get isPasswordEnabled async {
+    if (!_edition.isClient) return true;
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_clientPasswordEnabledKey) ?? false;
+  }
 
   // Vérifie si l'utilisateur est déjà authentifié aujourd'hui
   Future<bool> isAuthenticatedToday() async {
+    if (_edition.isClient && !await isPasswordEnabled) return true;
     final prefs = await SharedPreferences.getInstance();
     final lastLogin = prefs.getString(_lastLoginDateKey);
     if (lastLogin == null) return false;
@@ -37,6 +52,7 @@ class AuthService {
   // Tente de se connecter avec les identifiants admin (personnalisés ou
   // ceux de Constants).
   Future<bool> login(String username, String password) async {
+    if (_edition.isClient && !await isPasswordEnabled) return false;
     final valid = await _verify(username, password);
     if (!valid) return false;
 
@@ -56,18 +72,22 @@ class AuthService {
     required String newPassword,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    final currentUsername = prefs.getString(_usernameKey) ??
-        Constants.adminUsername;
+    if (_edition.isClient &&
+        !(prefs.getBool(_clientPasswordEnabledKey) ?? false)) {
+      return CredentialChangeResult.passwordNotEnabled;
+    }
+    final currentUsername =
+        prefs.getString(_usernameKey) ?? Constants.adminUsername;
 
     if (!await _verify(currentUsername, currentPassword)) {
       return CredentialChangeResult.wrongCurrentPassword;
     }
 
     final username = newUsername.trim();
-    final usernameValid =
-        username == newUsername && username.length >= 3 && username.length <= 20;
-    final passwordValid =
-        newPassword.length >= 4 && newPassword.length <= 12;
+    final usernameValid = username == newUsername &&
+        username.length >= 3 &&
+        username.length <= 20;
+    final passwordValid = newPassword.length >= 4 && newPassword.length <= 12;
     if (!usernameValid || !passwordValid) {
       return CredentialChangeResult.invalidFormat;
     }
@@ -79,6 +99,59 @@ class AuthService {
     return CredentialChangeResult.success;
   }
 
+  /// Active une protection quotidienne dans l'édition client.
+  Future<CredentialChangeResult> enablePassword(
+    String username,
+    String code,
+  ) async {
+    if (!_edition.isClient) {
+      return CredentialChangeResult.passwordAlreadyEnabled;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_clientPasswordEnabledKey) ?? false) {
+      return CredentialChangeResult.passwordAlreadyEnabled;
+    }
+
+    final normalizedUsername = username.trim();
+    if (!_validCredentials(normalizedUsername, username, code)) {
+      return CredentialChangeResult.invalidFormat;
+    }
+
+    final salt = _generateSalt();
+    await prefs.setString(_usernameKey, normalizedUsername);
+    await prefs.setString(_saltKey, salt);
+    await prefs.setString(_hashKey, _hash(salt, code));
+    await prefs.setBool(_clientPasswordEnabledKey, true);
+    await prefs.remove(_lastLoginDateKey);
+    return CredentialChangeResult.success;
+  }
+
+  /// Désactive la protection client uniquement après validation du code actuel.
+  Future<CredentialChangeResult> disablePassword(String currentCode) async {
+    if (!_edition.isClient) {
+      return CredentialChangeResult.passwordNotEnabled;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    if (!(prefs.getBool(_clientPasswordEnabledKey) ?? false)) {
+      return CredentialChangeResult.passwordNotEnabled;
+    }
+
+    final currentUsername = prefs.getString(_usernameKey);
+    if (currentUsername == null ||
+        !await _verify(currentUsername, currentCode)) {
+      return CredentialChangeResult.wrongCurrentPassword;
+    }
+
+    await prefs.remove(_clientPasswordEnabledKey);
+    await prefs.remove(_usernameKey);
+    await prefs.remove(_saltKey);
+    await prefs.remove(_hashKey);
+    await prefs.remove(_lastLoginDateKey);
+    return CredentialChangeResult.success;
+  }
+
   // Déconnexion manuelle (optionnelle)
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
@@ -87,18 +160,35 @@ class AuthService {
 
   Future<bool> _verify(String username, String password) async {
     final prefs = await SharedPreferences.getInstance();
+    if (_edition.isClient &&
+        !(prefs.getBool(_clientPasswordEnabledKey) ?? false)) {
+      return false;
+    }
     final storedUsername = prefs.getString(_usernameKey);
     final salt = prefs.getString(_saltKey);
     final hash = prefs.getString(_hashKey);
 
-    // Aucun identifiant personnalisé : valeurs par défaut de Constants.
+    // L'édition admin conserve ses identifiants historiques par défaut.
     if (storedUsername == null || salt == null || hash == null) {
-      return username == Constants.adminUsername &&
+      return !_edition.isClient &&
+          username == Constants.adminUsername &&
           password == Constants.adminPassword;
     }
 
     if (username != storedUsername) return false;
     return _hash(salt, password) == hash;
+  }
+
+  static bool _validCredentials(
+    String normalizedUsername,
+    String username,
+    String password,
+  ) {
+    final usernameValid = normalizedUsername == username &&
+        normalizedUsername.length >= 3 &&
+        normalizedUsername.length <= 20;
+    final passwordValid = password.length >= 4 && password.length <= 12;
+    return usernameValid && passwordValid;
   }
 
   static String _hash(String salt, String password) =>

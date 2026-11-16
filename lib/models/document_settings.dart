@@ -5,6 +5,8 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../config/edition.dart';
+
 /// Modèle visuel du document. Les trois valeurs sont des variantes d'un même
 /// layout (style d'en-tête, de tableau et de totaux), jamais trois moteurs.
 enum DocumentTemplate {
@@ -193,6 +195,21 @@ class DocumentSettings {
 
   factory DocumentSettings.defaults() => const DocumentSettings();
 
+  factory DocumentSettings.defaultsFor(Edition edition) => edition.isClient
+      ? const DocumentSettings(
+          businessName: '',
+          businessAddress: '',
+          businessPhone: '',
+          businessEmail: '',
+          businessRegistration: '',
+          logoPath: null,
+          showLogo: false,
+          showFooter: false,
+          footerLine1: '',
+          footerLine2: '',
+        )
+      : DocumentSettings.defaults();
+
   /// Vrai si le logo doit être dessiné (activé et chemin fourni).
   bool get hasLogo => showLogo && (logoPath?.trim().isNotEmpty ?? false);
 
@@ -311,8 +328,11 @@ class DocumentSettings {
 
   /// Lit un JSON de réglages. Toute valeur absente, de mauvais type ou hors
   /// bornes retombe sur la valeur par défaut correspondante.
-  factory DocumentSettings.fromJson(Map<String, dynamic> json) {
-    const fallback = DocumentSettings();
+  factory DocumentSettings.fromJson(
+    Map<String, dynamic> json, {
+    Edition edition = Edition.admin,
+  }) {
+    final fallback = DocumentSettings.defaultsFor(edition);
 
     String readString(String key, String defaultValue) {
       final value = json[key];
@@ -355,8 +375,9 @@ class DocumentSettings {
     }
 
     final rawAccent = json['accentColor'];
-    final accentColor =
-        rawAccent is num ? (rawAccent.toInt() & 0xFFFFFFFF) : fallback.accentColor;
+    final accentColor = rawAccent is num
+        ? (rawAccent.toInt() & 0xFFFFFFFF)
+        : fallback.accentColor;
 
     return DocumentSettings(
       businessName: readString('businessName', fallback.businessName),
@@ -373,8 +394,7 @@ class DocumentSettings {
       showLogo: readBool('showLogo', fallback.showLogo),
       showWatermark: readBool('showWatermark', fallback.showWatermark),
       watermarkOpacity: opacity,
-      showBusinessInfo:
-          readBool('showBusinessInfo', fallback.showBusinessInfo),
+      showBusinessInfo: readBool('showBusinessInfo', fallback.showBusinessInfo),
       showInvoiceNumber:
           readBool('showInvoiceNumber', fallback.showInvoiceNumber),
       showDateTime: readBool('showDateTime', fallback.showDateTime),
@@ -385,8 +405,7 @@ class DocumentSettings {
           readBool('showTotalsSummary', fallback.showTotalsSummary),
       showNotes: readBool('showNotes', fallback.showNotes),
       showPaymentInfo: readBool('showPaymentInfo', fallback.showPaymentInfo),
-      paymentInfoText:
-          readString('paymentInfoText', fallback.paymentInfoText),
+      paymentInfoText: readString('paymentInfoText', fallback.paymentInfoText),
       showQr: readBool('showQr', fallback.showQr),
       qrContentMode: DocumentQrContent.fromName(readEnumName('qrContentMode')),
       qrCustomText: readString('qrCustomText', fallback.qrCustomText),
@@ -396,8 +415,7 @@ class DocumentSettings {
       showPageNumbers: readBool('showPageNumbers', fallback.showPageNumbers),
       template: DocumentTemplate.fromName(readEnumName('template')),
       accentColor: accentColor,
-      imageFormat:
-          DocumentImageFormat.fromName(readEnumName('imageFormat')),
+      imageFormat: DocumentImageFormat.fromName(readEnumName('imageFormat')),
       imageQuality: imageQuality,
       jpgQuality: resolvedJpgQuality,
     );

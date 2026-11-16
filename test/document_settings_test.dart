@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:invoice_app/models/document_settings.dart';
+import 'package:invoice_app/config/edition.dart';
 import 'package:invoice_app/models/invoice.dart';
 import 'package:invoice_app/models/receipt_settings.dart';
 import 'package:invoice_app/services/backup_service.dart';
@@ -69,6 +70,36 @@ void main() {
       expect(decoded.logoPath, isNull);
     });
 
+    test('défauts différents par édition et valeurs admin préservées', () {
+      const admin = DocumentSettings();
+      final client = DocumentSettings.defaultsFor(Edition.client);
+
+      expect(DocumentSettings.defaultsFor(Edition.admin), admin);
+      expect(admin.businessName, 'Facturier Konté Business Services');
+      expect(admin.footerLine2, 'Solution conçue par Mohamed');
+      expect(client.businessName, isEmpty);
+      expect(client.businessAddress, isEmpty);
+      expect(client.businessPhone, isEmpty);
+      expect(client.businessEmail, isEmpty);
+      expect(client.businessRegistration, isEmpty);
+      expect(client.footerLine1, isEmpty);
+      expect(client.footerLine2, isEmpty);
+      expect(client.logoPath, isNull);
+      expect(client.showLogo, isFalse);
+      expect(client.showFooter, isFalse);
+      expect(
+        '${client.businessName} ${client.footerLine1} ${client.footerLine2}',
+        isNot(contains(RegExp('Konté|Mohamed'))),
+      );
+      expect(
+        DocumentSettings.fromJson(
+          const <String, dynamic>{},
+          edition: Edition.client,
+        ),
+        client,
+      );
+    });
+
     test('JSON ancien (champs manquants) : défauts sans crash', () {
       final decoded = DocumentSettings.fromJson(const <String, dynamic>{
         'businessName': 'Ancienne Boutique',
@@ -110,8 +141,7 @@ void main() {
       expect(DocumentSettings.currentVersion, 2);
     });
 
-    test('migration v1 : les anciens défauts (standard / 85) passent à v2',
-        () {
+    test('migration v1 : les anciens défauts (standard / 85) passent à v2', () {
       final migrated = DocumentSettings.fromJson(const <String, dynamic>{
         'version': 1,
         'businessName': 'Ancienne Boutique',
@@ -214,6 +244,18 @@ void main() {
       );
       final settings = await plain.loadSettings();
       expect(settings.businessName, 'Facturier Konté Business Services');
+    });
+
+    test('premier chargement client utilise les défauts neutres', () async {
+      final client = DocumentSettingsService(
+        edition: Edition.client,
+        documentsDirectory: () async => temp,
+        receiptSettingsLoader: () async => ReceiptSettings.defaults(),
+      );
+
+      final settings = await client.loadSettings();
+
+      expect(settings, DocumentSettings.defaultsFor(Edition.client));
     });
 
     test('JSON corrompu : valeurs par défaut sans crash', () async {

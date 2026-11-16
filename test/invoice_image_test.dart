@@ -288,6 +288,17 @@ void main() {
       expect(rasterizer.calls, 2);
     });
 
+    test('le cache sépare les images de démo des images normales', () async {
+      final rasterizer = _FakeRasterizer();
+      final service = serviceWith(rasterizer);
+      final invoice = _invoice();
+
+      await service.render(invoice, isDemo: false);
+      await service.render(invoice, isDemo: true);
+
+      expect(rasterizer.calls, 2);
+    });
+
     test('cache LRU limité à 5 documents', () async {
       final rasterizer = _FakeRasterizer();
       final service = serviceWith(rasterizer);
