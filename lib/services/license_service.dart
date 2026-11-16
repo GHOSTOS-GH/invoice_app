@@ -190,15 +190,18 @@ class LicenseService {
   }
 
   ({List<int>? key, String? error}) _decodePublicKey() {
-    if (_publicKey.trim().isEmpty) {
+    final configuredKey = _publicKey.trim();
+    if (configuredKey.isEmpty ||
+        configuredKey.toUpperCase() == 'TEST_ONLY_NOT_FOR_SALE') {
       return (
         key: null,
-        error: 'Cette édition client n’est pas configurée pour l’activation.',
+        error:
+            "Cette version n'est pas prête à la vente : clé publique manquante",
       );
     }
 
     try {
-      final bytes = CrockfordBase32.decode(_publicKey);
+      final bytes = CrockfordBase32.decode(configuredKey);
       if (bytes.length != 32) {
         return (
           key: null,

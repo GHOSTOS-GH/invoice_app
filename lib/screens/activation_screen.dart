@@ -284,7 +284,9 @@ class _ActivationScreenState extends State<ActivationScreen> {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
-                onPressed: _isActivating ? null : _pasteActivationKey,
+                onPressed: widget.snapshot.isConfigured && !_isActivating
+                    ? _pasteActivationKey
+                    : null,
                 icon: const Icon(Icons.content_paste),
                 label: const Text('Coller'),
               ),
