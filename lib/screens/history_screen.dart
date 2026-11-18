@@ -770,8 +770,16 @@ class HistoryScreenState extends State<HistoryScreen>
     AppSnack.neutral(
       context,
       '${invoice.clientName} → ${newStatus.label}',
-      duration: const Duration(seconds: 2),
+      actionLabel: 'Annuler',
+      onAction: () => unawaited(_restoreInvoiceStatus(invoice)),
+      duration: const Duration(seconds: 5),
     );
+  }
+
+  Future<void> _restoreInvoiceStatus(Invoice previousInvoice) async {
+    await _repository.update(previousInvoice);
+    if (!mounted) return;
+    widget.onInvoiceUpdated();
   }
 
   Widget _buildInvoiceCard(Invoice invoice, bool isSelected) {
@@ -857,7 +865,24 @@ class HistoryScreenState extends State<HistoryScreen>
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              StatusBadge(status: invoice.status, compact: true),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '${invoice.items.length} article'
+                    '${invoice.items.length == 1 ? '' : 's'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  StatusBadge(status: invoice.status, compact: true),
+                ],
+              ),
             ],
           ),
         ],
