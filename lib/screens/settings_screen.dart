@@ -177,7 +177,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           _buildGroup(
             title: 'Catalogue',
-            icon: Icons.category_outlined,
+            icon: Icons.inventory_2_outlined,
             tiles: catalog,
           ),
           const SizedBox(height: AppSpacing.lg),

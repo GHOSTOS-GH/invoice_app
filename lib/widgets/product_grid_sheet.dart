@@ -1,5 +1,5 @@
 // lib/widgets/product_grid_sheet.dart
-// Sélecteur de produit : recherche, chips de catégories et grille.
+// Sélecteur de produit : recherche et grille.
 
 import 'package:flutter/material.dart';
 
@@ -26,8 +26,6 @@ class _ProductGridSheetState extends State<ProductGridSheet> {
   final ProductService _productService = ProductService();
   final TextEditingController _searchController = TextEditingController();
   List<Product> _products = [];
-  List<String> _categories = [];
-  String? _selectedCategory;
   String _query = '';
   bool _isLoading = true;
 
@@ -53,26 +51,15 @@ class _ProductGridSheetState extends State<ProductGridSheet> {
     setState(() => _isLoading = true);
     final products = await _productService.loadProducts();
     if (!mounted) return;
-    final categories = await _productService.getCategories();
-    if (!mounted) return;
     setState(() {
       _products = products;
-      _categories = categories..sort();
-      if (_selectedCategory != null &&
-          !_categories.contains(_selectedCategory)) {
-        _selectedCategory = null;
-      }
       _isLoading = false;
     });
   }
 
   List<Product> get _filteredProducts {
     return _products.where((product) {
-      final matchesCategory =
-          _selectedCategory == null || product.category == _selectedCategory;
-      final matchesQuery =
-          _query.isEmpty || product.name.toLowerCase().contains(_query);
-      return matchesCategory && matchesQuery;
+      return _query.isEmpty || product.name.toLowerCase().contains(_query);
     }).toList();
   }
 
@@ -156,31 +143,6 @@ class _ProductGridSheetState extends State<ProductGridSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: Row(
-              children: [
-                _CategoryChip(
-                  label: 'Toutes',
-                  selected: _selectedCategory == null,
-                  onTap: () => setState(() => _selectedCategory = null),
-                ),
-                for (final category in _categories) ...[
-                  const SizedBox(width: AppSpacing.sm),
-                  _CategoryChip(
-                    label: category,
-                    selected: _selectedCategory == category,
-                    onTap: () => setState(() {
-                      _selectedCategory =
-                          _selectedCategory == category ? null : category;
-                    }),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
@@ -189,11 +151,11 @@ class _ProductGridSheetState extends State<ProductGridSheet> {
                         icon: Icons.inventory_2_outlined,
                         title: _products.isEmpty
                             ? 'Aucun produit enregistré'
-                            : 'Aucun produit dans cette catégorie',
+                            : 'Aucun résultat',
                         message: _products.isEmpty
                             ? 'Ajoutez un produit pour l\'utiliser dans vos '
                                 'factures.'
-                            : 'Modifiez la recherche ou la catégorie.',
+                            : 'Modifiez la recherche.',
                         actionLabel: 'Ajouter un produit',
                         onAction: _addProduct,
                       )
@@ -226,49 +188,6 @@ class _ProductGridSheetState extends State<ProductGridSheet> {
                       ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _CategoryChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _CategoryChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: selected
-              ? colors.primary.withValues(alpha: 0.12)
-              : colors.surfaceAlt,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? colors.primary : colors.border),
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: selected ? colors.primary : colors.textBody,
-                fontWeight: FontWeight.w600,
-              ),
-        ),
       ),
     );
   }

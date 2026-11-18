@@ -67,7 +67,6 @@ class ProductFormDialog extends StatefulWidget {
 
 class _ProductFormDialogState extends State<ProductFormDialog> {
   final _nameController = TextEditingController();
-  final _categoryController = TextEditingController();
   String? _imagePath;
   int? _originalFileSize;
   int? _compressedFileSize;
@@ -79,7 +78,6 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
     super.initState();
     if (widget.product != null) {
       _nameController.text = widget.product!.name;
-      _categoryController.text = widget.product!.category;
       _imagePath = widget.product!.imagePath;
     }
   }
@@ -87,7 +85,6 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   @override
   void dispose() {
     _nameController.dispose();
-    _categoryController.dispose();
     super.dispose();
   }
 
@@ -201,9 +198,8 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
 
   Future<void> _save() async {
     final name = _nameController.text.trim();
-    final category = _categoryController.text.trim();
-    if (name.isEmpty || category.isEmpty) {
-      AppSnack.info(context, 'Nom et catégorie requis');
+    if (name.isEmpty) {
+      AppSnack.info(context, 'Le nom du produit est requis');
       return;
     }
 
@@ -214,7 +210,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
       id: widget.product?.id ??
           DateTime.now().millisecondsSinceEpoch.toString(),
       name: name,
-      category: category,
+      category: widget.product?.category,
       imagePath: _imagePath,
     );
 
@@ -377,14 +373,6 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
               decoration: const InputDecoration(
                 labelText: 'Nom du produit',
                 prefixIcon: Icon(Icons.label_outline, size: 20),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _categoryController,
-              decoration: const InputDecoration(
-                labelText: 'Catégorie (ex: Boissons, Snacks)',
-                prefixIcon: Icon(Icons.category_outlined, size: 20),
               ),
             ),
             const SizedBox(height: AppSpacing.lg),

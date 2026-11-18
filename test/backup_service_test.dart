@@ -212,6 +212,10 @@ void main() {
     expect(await imageFile.readAsBytes(), <int>[1, 2, 3, 4]);
     expect(
         (await ProductService().loadProducts()).single.imagePath, 'photo.jpg');
+    expect(
+      (await ProductService().loadProducts()).single.category,
+      'Catégorie',
+    );
     expect(prefs.getString(Constants.receiptSettingsKey), '{"showLogo":false}');
     expect(prefs.getString('document_settings'), '{"paper":"A4"}');
 
