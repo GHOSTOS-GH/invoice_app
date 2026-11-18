@@ -45,9 +45,4 @@ class ProductService {
     products.removeWhere((p) => p.id == id);
     await saveProducts(products);
   }
-
-  Future<List<String>> getCategories() async {
-    final products = await loadProducts();
-    return products.map((p) => p.category).toSet().toList();
-  }
 }

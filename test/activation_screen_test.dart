@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:license_core/license_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -99,5 +100,62 @@ void main() {
         LicenseActivationResult.configurationMissing,
       );
     }
+  });
+
+  testWidgets('colle une clé formatée automatiquement et l’active', (
+    tester,
+  ) async {
+    final seed = List<int>.generate(32, (index) => index + 10);
+    final signer = LicenseSigner(seed);
+    final publicKey = await signer.extractPublicKey();
+    const deviceId = 'activation-paste-device';
+    final requestCode = await RequestCode.fromDeviceId(deviceId);
+    final key = await signer.sign(requestCode);
+    final pastedKey = ' ${key.value.toLowerCase().replaceAll('-', ' - ')} ';
+    final service = LicenseService(
+      deviceIdentifierProvider: () async => deviceId,
+      publicKey: CrockfordBase32.encode(publicKey.bytes),
+    );
+    final snapshot = await service.load();
+    var activated = false;
+
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.getData') {
+          return {'text': pastedKey};
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ActivationScreen(
+          service: service,
+          snapshot: snapshot,
+          onActivated: () async {
+            activated = true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -1000));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Coller'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        key.value);
+
+    await tester.tap(find.text('Activer'));
+    await tester.pumpAndSettle();
+    expect(activated, isTrue);
+    expect((await service.load()).isLicensed, isTrue);
   });
 }

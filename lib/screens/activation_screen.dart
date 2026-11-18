@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/contact.dart';
+import '../formatters/activation_key_input_formatter.dart';
 import '../services/demo_service.dart';
 import '../services/license_service.dart';
 import '../theme/app_colors.dart';
@@ -29,6 +30,7 @@ class ActivationScreen extends StatefulWidget {
 
 class _ActivationScreenState extends State<ActivationScreen> {
   final TextEditingController _activationController = TextEditingController();
+  static const _activationKeyFormatter = ActivationKeyInputFormatter();
   late final DemoService _demoService =
       widget.demoService ?? DemoService.instance;
   bool _isActivating = false;
@@ -86,7 +88,14 @@ class _ActivationScreenState extends State<ActivationScreen> {
       _showError('Aucune clé à coller dans le presse-papiers.');
       return;
     }
-    setState(() => _activationController.text = value);
+    final formattedValue = _activationKeyFormatter.formatEditUpdate(
+      _activationController.value,
+      TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      ),
+    );
+    setState(() => _activationController.value = formattedValue);
   }
 
   Future<void> _shareRequestCode() async {
@@ -276,6 +285,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
               enabled: widget.snapshot.isConfigured && !_isActivating,
               textCapitalization: TextCapitalization.characters,
               autocorrect: false,
+              inputFormatters: const [_activationKeyFormatter],
               decoration: const InputDecoration(
                 labelText: 'Clé d’activation',
                 border: OutlineInputBorder(),
