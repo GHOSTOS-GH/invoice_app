@@ -1,5 +1,5 @@
 // lib/screens/settings/products_page.dart
-// Bibliothèque de produits : recherche, filtres par catégorie et grille.
+// Bibliothèque de produits : recherche et grille.
 
 import 'package:flutter/material.dart';
 
@@ -25,8 +25,6 @@ class _ProductsPageState extends State<ProductsPage> {
   final TextEditingController _searchController = TextEditingController();
 
   List<Product> _products = [];
-  List<String> _categories = [];
-  String? _selectedCategory;
   String _query = '';
   bool _isLoading = true;
 
@@ -53,22 +51,13 @@ class _ProductsPageState extends State<ProductsPage> {
     if (!mounted) return;
     setState(() {
       _products = products;
-      _categories = products.map((p) => p.category).toSet().toList()..sort();
-      if (_selectedCategory != null &&
-          !_categories.contains(_selectedCategory)) {
-        _selectedCategory = null;
-      }
       _isLoading = false;
     });
   }
 
   List<Product> get _filtered {
     return _products.where((product) {
-      final matchesCategory =
-          _selectedCategory == null || product.category == _selectedCategory;
-      final matchesQuery =
-          _query.isEmpty || product.name.toLowerCase().contains(_query);
-      return matchesCategory && matchesQuery;
+      return _query.isEmpty || product.name.toLowerCase().contains(_query);
     }).toList();
   }
 
@@ -174,30 +163,6 @@ class _ProductsPageState extends State<ProductsPage> {
                         ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _CategoryChip(
-                      label: 'Toutes',
-                      selected: _selectedCategory == null,
-                      onTap: () => setState(() => _selectedCategory = null),
-                    ),
-                    for (final category in _categories) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      _CategoryChip(
-                        label: category,
-                        selected: _selectedCategory == category,
-                        onTap: () => setState(() {
-                          _selectedCategory =
-                              _selectedCategory == category ? null : category;
-                        }),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
             ],
           ),
         ),
@@ -211,7 +176,7 @@ class _ProductsPageState extends State<ProductsPage> {
                   message: _products.isEmpty
                       ? 'Ajoutez vos produits pour les retrouver dans la '
                           'facture.'
-                      : 'Modifiez la recherche ou la catégorie.',
+                      : 'Modifiez la recherche.',
                   actionLabel: _products.isEmpty ? 'Nouveau produit' : null,
                   onAction: _products.isEmpty ? _addProduct : null,
                 )
@@ -232,49 +197,6 @@ class _ProductsPageState extends State<ProductsPage> {
                 ),
         ),
       ],
-    );
-  }
-}
-
-class _CategoryChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _CategoryChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: selected
-              ? colors.primary.withValues(alpha: 0.12)
-              : colors.surfaceAlt,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? colors.primary : colors.border),
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: selected ? colors.primary : colors.textBody,
-                fontWeight: FontWeight.w600,
-              ),
-        ),
-      ),
     );
   }
 }
@@ -367,16 +289,6 @@ class _ProductTile extends StatelessWidget {
                   style: textTheme.bodySmall?.copyWith(
                     color: colors.textStrong,
                     fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  product.category,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colors.textMuted,
-                    fontSize: 12,
                   ),
                 ),
               ],
