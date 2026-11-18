@@ -39,7 +39,7 @@ void main() {
     );
   });
 
-  test('les codes et clés tolèrent minuscules, espaces et tirets', () {
+  test('les codes et clés tolèrent minuscules, espaces et tirets', () async {
     final parsedCode = RequestCode.parse(
       ' ${requestCode.formatted.toLowerCase().replaceAll('-', ' - ')} ',
     );
@@ -53,6 +53,19 @@ void main() {
       ActivationKey.decode(parsedKey.value),
       hasLength(64),
     );
+
+    final ungroupedKey = ActivationKey.parse(
+      key.value.replaceAll('-', '').toLowerCase(),
+    );
+    final spacedKey = ActivationKey.parse(
+      ' ${key.value.replaceAll('-', '   ')} ',
+    );
+    expect(ungroupedKey, key);
+    expect(spacedKey, key);
+    expect(key.value.replaceAll('-', ''), hasLength(103));
+    expect(await verifier.verify(requestCode, parsedKey), isTrue);
+    expect(await verifier.verify(requestCode, ungroupedKey), isTrue);
+    expect(await verifier.verify(requestCode, spacedKey), isTrue);
   });
 
   test('les mêmes entrées produisent le même code et la même clé', () async {
