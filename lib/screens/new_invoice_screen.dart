@@ -378,6 +378,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
               actionLabel: 'Finaliser',
               isLoading: _isLoading,
               onAction: _items.isEmpty ? null : _finalizeInvoice,
+              onAddItem: _openAddItemSheet,
             ),
           ],
         ),

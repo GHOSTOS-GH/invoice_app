@@ -221,6 +221,7 @@ void main() {
         await _tapLabel(tester, 'Passer');
         await _tapLabel(tester, 'Suivant');
         await _tapLabel(tester, 'Suivant');
+        await _tapLabel(tester, 'Suivant');
 
         expect(find.text('Premiers produits'), findsOneWidget);
         expect(find.text('Catégorie'), findsNothing);

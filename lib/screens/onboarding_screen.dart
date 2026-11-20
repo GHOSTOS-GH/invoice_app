@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/product.dart';
 import '../services/auth_service.dart';
 import '../services/document_settings_service.dart';
+import '../services/product_image_store.dart';
 import '../services/product_service.dart';
 import '../services/receipt_settings_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../theme/theme_controller.dart';
 import '../widgets/ui/app_text_field.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -19,6 +22,7 @@ class OnboardingScreen extends StatefulWidget {
     this.documentSettingsService,
     this.receiptSettingsService,
     this.productService,
+    this.productImageStore,
     this.imagePicker,
   });
 
@@ -27,6 +31,7 @@ class OnboardingScreen extends StatefulWidget {
   final DocumentSettingsService? documentSettingsService;
   final ReceiptSettingsService? receiptSettingsService;
   final ProductService? productService;
+  final ProductImageStore? productImageStore;
   final ImagePicker? imagePicker;
 
   @override
@@ -34,7 +39,25 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const int _stepCount = 7;
+  static const int _stepCount = 8;
+  static const Map<String, String> _feedProductAssets = {
+    'Super Ladoum': 'assets/articles/Super Ladoum.jpg',
+    'Sorgho': 'assets/articles/Sorgho.jpeg',
+    'Son de ble': 'assets/articles/Son de ble.jpeg',
+    'Rakkal': 'assets/articles/Rakkal.jpg',
+    'Ngogne': 'assets/articles/Ngogne.jpg',
+    'Mil': 'assets/articles/Mil.jpg',
+    'Melange': 'assets/articles/Melange.jpg',
+    'Mais': 'assets/articles/Mais.jpg',
+    'Lalo': 'assets/articles/Lalo.jpg',
+    'Koppou thiep': 'assets/articles/Koppou thiep.jpg',
+    'Jargua': 'assets/articles/Jargua.jpg',
+    'Gaar': 'assets/articles/Gaar.jpg',
+    'FKS': 'assets/articles/FKS.jpg',
+    'Ble': 'assets/articles/Ble.jpg',
+    'Aliments Demarrage': 'assets/articles/Aliments Demarrage.jpg',
+    'Aliments Croissance': 'assets/articles/Aliments Croissance.jpg',
+  };
 
   final PageController _pageController = PageController();
   final TextEditingController _businessName = TextEditingController();
@@ -56,11 +79,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       widget.receiptSettingsService ?? ReceiptSettingsService();
   late final ProductService _productService =
       widget.productService ?? ProductService();
+  late final ProductImageStore _productImageStore =
+      widget.productImageStore ?? ProductImageStore.instance;
   late final ImagePicker _imagePicker = widget.imagePicker ?? ImagePicker();
+  late final Set<String> _selectedFeedProducts =
+      Set<String>.from(_feedProductAssets.keys);
 
   int _step = 0;
+  ThemeMode _selectedTheme = ThemeController.instance.value;
   bool _showFooter = false;
   bool _passwordProtection = false;
+  bool _sellsLivestockFeed = false;
   bool _saving = false;
   bool _selectingLogo = false;
   String? _logoPath;
@@ -186,6 +215,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _error = null;
     });
     try {
+      await ThemeController.instance.setMode(_selectedTheme);
+      if (!mounted) return;
+
       final currentDocument = await _documentSettingsService.loadSettings();
       if (!mounted) return;
       final footer = _footerText;
@@ -219,15 +251,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       await _receiptSettingsService.saveSettings(receipt);
       if (!mounted) return;
 
-      if (_productName.text.trim().isNotEmpty) {
-        await _productService.addProduct(
-          Product(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-            name: _productName.text.trim(),
-          ),
-        );
-        if (!mounted) return;
-      }
+      await _saveInitialProducts();
+      if (!mounted) return;
 
       if (_passwordProtection) {
         final result = await _authService.enablePassword(
@@ -268,6 +293,63 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
+  Future<void> _saveInitialProducts() async {
+    final products = await _productService.loadProducts();
+    if (!mounted) return;
+    final existingNames =
+        products.map((product) => product.name.trim().toLowerCase()).toSet();
+    final additions = <Product>[];
+    final manualName = _productName.text.trim();
+    if (manualName.isNotEmpty) {
+      additions.add(
+        Product(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          name: manualName,
+        ),
+      );
+      existingNames.add(manualName.toLowerCase());
+    }
+
+    if (_sellsLivestockFeed) {
+      var index = 0;
+      for (final entry in _feedProductAssets.entries) {
+        if (!_selectedFeedProducts.contains(entry.key) ||
+            !existingNames.add(entry.key.toLowerCase())) {
+          index++;
+          continue;
+        }
+
+        final asset = await rootBundle.load(entry.value);
+        if (!mounted) return;
+        final extension = entry.value.substring(entry.value.lastIndexOf('.'));
+        final imageName =
+            'feed_${DateTime.now().microsecondsSinceEpoch}_$index$extension';
+        final bytes = asset.buffer.asUint8List(
+          asset.offsetInBytes,
+          asset.lengthInBytes,
+        );
+        await _productImageStore.writeBytes(imageName, bytes);
+        if (!mounted) return;
+        additions.add(
+          Product(
+            id: 'feed-${DateTime.now().microsecondsSinceEpoch}-$index',
+            name: entry.key,
+            imagePath: imageName,
+          ),
+        );
+        index++;
+      }
+    }
+
+    if (additions.isEmpty) return;
+    await _productService.saveProducts([...products, ...additions]);
+  }
+
+  void _selectTheme(ThemeMode mode) {
+    setState(() => _selectedTheme = mode);
+    ThemeController.instance.value = mode;
+  }
+
   String get _footerText => [
         _footerLine1.text.trim(),
         _footerLine2.text.trim(),
@@ -286,8 +368,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       case 4:
         return _buildSecurity();
       case 5:
-        return _buildProduct();
+        return _buildTheme();
       case 6:
+        return _buildProduct();
+      case 7:
         return _buildSummary();
       default:
         return const SizedBox.shrink();
@@ -481,14 +565,66 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _buildProduct() => _StepContent(
         icon: Icons.inventory_2_outlined,
         title: 'Premiers produits',
-        description: 'Ajoutez un produit maintenant, ou faites-le plus tard.',
+        description:
+            'Vendez-vous des aliments pour bétail ? Vous pourrez choisir les '
+            'produits à ajouter.',
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            RadioGroup<bool>(
+              groupValue: _sellsLivestockFeed,
+              onChanged: (value) => setState(
+                () => _sellsLivestockFeed = value ?? false,
+              ),
+              child: const Column(
+                children: [
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Oui, je vends des aliments de bétail'),
+                    value: true,
+                  ),
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Non'),
+                    value: false,
+                  ),
+                ],
+              ),
+            ),
+            if (_sellsLivestockFeed) ...[
+              const SizedBox(height: AppSpacing.sm),
+              for (final entry in _feedProductAssets.entries)
+                CheckboxListTile(
+                  key: ValueKey('feed-product-${entry.key}'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _selectedFeedProducts.contains(entry.key),
+                  title: Text(entry.key),
+                  secondary: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.asset(
+                      entry.value,
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  onChanged: (selected) {
+                    setState(() {
+                      if (selected == true) {
+                        _selectedFeedProducts.add(entry.key);
+                      } else {
+                        _selectedFeedProducts.remove(entry.key);
+                      }
+                    });
+                  },
+                ),
+            ],
+            const SizedBox(height: AppSpacing.md),
             AppTextField(
               controller: _productName,
-              label: 'Nom du produit',
+              label: 'Autre premier produit (facultatif)',
               icon: Icons.shopping_bag_outlined,
-              textInputAction: TextInputAction.next,
+              textInputAction: TextInputAction.done,
             ),
             TextButton(
               onPressed: _saving ? null : _next,
@@ -498,37 +634,72 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
       );
 
-  Widget _buildSummary() => _StepContent(
-        icon: Icons.fact_check_outlined,
-        title: 'Tout est prêt',
-        description: 'Vérifiez votre configuration avant de commencer.',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _SummaryRow(label: 'Entreprise', value: _businessName.text.trim()),
-            if (_phone.text.trim().isNotEmpty)
-              _SummaryRow(label: 'Téléphone', value: _phone.text.trim()),
-            _SummaryRow(
-              label: 'Pied de page',
-              value: _showFooter && _footerText.isNotEmpty
-                  ? 'Activé'
-                  : 'Désactivé',
-            ),
-            _SummaryRow(
-              label: 'Sécurité',
-              value: _passwordProtection
-                  ? 'Mot de passe quotidien'
-                  : 'Ouverture directe',
-            ),
-            _SummaryRow(
-              label: 'Premier produit',
-              value: _productName.text.trim().isEmpty
-                  ? 'Aucun'
-                  : _productName.text.trim(),
-            ),
-          ],
+  Widget _buildTheme() => _StepContent(
+        icon: Icons.palette_outlined,
+        title: 'Choisissez votre thème',
+        description: 'Vous pourrez le modifier plus tard dans Paramètres.',
+        child: RadioGroup<ThemeMode>(
+          groupValue: _selectedTheme,
+          onChanged: (mode) {
+            if (mode != null) _selectTheme(mode);
+          },
+          child: Column(
+            children: [
+              for (final mode in ThemeMode.values)
+                RadioListTile<ThemeMode>(
+                  key: ValueKey('theme-mode-${mode.name}'),
+                  contentPadding: EdgeInsets.zero,
+                  value: mode,
+                  title: Text(ThemeController.labelOf(mode)),
+                  subtitle: mode == ThemeMode.system
+                      ? const Text('Suit le thème du téléphone')
+                      : null,
+                ),
+            ],
+          ),
         ),
       );
+
+  Widget _buildSummary() {
+    final initialProducts = <String>[
+      if (_productName.text.trim().isNotEmpty) _productName.text.trim(),
+      if (_sellsLivestockFeed && _selectedFeedProducts.isNotEmpty)
+        '${_selectedFeedProducts.length} aliment(s) de bétail',
+    ];
+    return _StepContent(
+      icon: Icons.fact_check_outlined,
+      title: 'Tout est prêt',
+      description: 'Vérifiez votre configuration avant de commencer.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SummaryRow(label: 'Entreprise', value: _businessName.text.trim()),
+          if (_phone.text.trim().isNotEmpty)
+            _SummaryRow(label: 'Téléphone', value: _phone.text.trim()),
+          _SummaryRow(
+            label: 'Pied de page',
+            value: _showFooter && _footerText.isNotEmpty
+                ? 'Activé'
+                : 'Désactivé',
+          ),
+          _SummaryRow(
+            label: 'Sécurité',
+            value: _passwordProtection
+                ? 'Mot de passe quotidien'
+                : 'Ouverture directe',
+          ),
+          _SummaryRow(
+            label: 'Thème',
+            value: ThemeController.labelOf(_selectedTheme),
+          ),
+          _SummaryRow(
+            label: 'Premiers produits',
+            value: initialProducts.isEmpty ? 'Aucun' : initialProducts.join(', '),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

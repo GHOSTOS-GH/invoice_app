@@ -334,6 +334,7 @@ Future<void> _completeOnboarding(
     await tester.enterText(find.byType(TextField).at(2), '2468');
   }
   await _tap(tester, 'Suivant');
+  await _tap(tester, 'Suivant');
   await _tap(tester, 'Passer');
   await _tap(tester, 'Terminer');
   expect(find.text('Guide d’utilisation'), findsOneWidget);

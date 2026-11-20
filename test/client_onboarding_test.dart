@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,14 +14,27 @@ import 'package:invoice_app/screens/settings/security_page.dart';
 import 'package:invoice_app/screens/tutorial_screen.dart';
 import 'package:invoice_app/services/auth_service.dart';
 import 'package:invoice_app/services/document_settings_service.dart';
+import 'package:invoice_app/services/product_image_store.dart';
 import 'package:invoice_app/services/product_service.dart';
 import 'package:invoice_app/services/receipt_settings_service.dart';
+import 'package:invoice_app/theme/theme_controller.dart';
+
+class _RecordingProductImageStore extends ProductImageStore {
+  final Map<String, Uint8List> images = {};
+
+  @override
+  Future<File> writeBytes(String name, Uint8List bytes) async {
+    images[name] = bytes;
+    return File(name);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    ThemeController.instance.value = ThemeMode.system;
     ReceiptSettingsService.settingsNotifier.value = ReceiptSettings.defaults();
     DocumentSettingsService.settingsNotifier.value =
         DocumentSettings.defaultsFor(Edition.client);
@@ -99,6 +115,7 @@ void main() {
     await tapLabel(tester, 'Afficher le pied de page');
     await tapNext(tester);
     await tapNext(tester);
+    await tapNext(tester);
 
     await tester.enterText(find.byType(TextField).at(0), 'Riz parfumé');
     await tapNext(tester);
@@ -127,6 +144,11 @@ void main() {
     expect(products, hasLength(1));
     expect(products.single.name, 'Riz parfumé');
     expect(products.single.category, isEmpty);
+    expect(
+      (await SharedPreferences.getInstance())
+          .getString(ThemeController.storageKey),
+      'system',
+    );
 
     final auth = AuthService(edition: Edition.client);
     expect(await auth.isPasswordEnabled, isFalse);
@@ -155,12 +177,100 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), '2468');
     await tester.enterText(find.byType(TextField).at(2), '2468');
     await tapNext(tester);
+    await tapNext(tester);
     await tapLabel(tester, 'Passer');
     await tapLabel(tester, 'Terminer');
 
     expect(await auth.isPasswordEnabled, isTrue);
     expect(await auth.isAuthenticatedToday(), isFalse);
     expect(await auth.login('Boutique', '2468'), isTrue);
+  });
+
+  testWidgets('ajoute seulement les aliments cochés avec leurs photos',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final productService = ProductService();
+    final imageStore = _RecordingProductImageStore();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.3),
+          ),
+          child: child!,
+        ),
+        home: OnboardingScreen(
+          onCompleted: () async {},
+          authService: AuthService(edition: Edition.client),
+          documentSettingsService:
+              DocumentSettingsService(edition: Edition.client),
+          productService: productService,
+          productImageStore: imageStore,
+        ),
+      ),
+    );
+
+    await tapNext(tester);
+    await tester.enterText(find.byType(TextField).first, 'Boutique Test');
+    await tapNext(tester);
+    await tapLabel(tester, 'Passer');
+    await tapNext(tester);
+    await tapNext(tester);
+    await tapNext(tester);
+
+    await tapLabel(tester, 'Oui, je vends des aliments de bétail');
+    expect(find.byType(CheckboxListTile), findsNWidgets(16));
+    expect(tester.takeException(), isNull);
+    final tiles = tester
+        .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+        .toList();
+    for (final tile in tiles) {
+      if (tile.key != const ValueKey('feed-product-Mais')) {
+        await tester.ensureVisible(find.byKey(tile.key!));
+        await tester.tap(find.byKey(tile.key!));
+        await tester.pump();
+      }
+    }
+    expect(tester.takeException(), isNull);
+
+    await tapNext(tester);
+    await tapLabel(tester, 'Terminer');
+    await tester.pumpAndSettle();
+
+    final products = await productService.loadProducts();
+    expect(products, hasLength(1));
+    expect(products.single.name, 'Mais');
+    expect(products.single.imagePath, isNotNull);
+    expect(imageStore.images, contains(products.single.imagePath));
+    expect(imageStore.images[products.single.imagePath], isNotEmpty);
+  });
+
+  testWidgets('le thème choisi dans l’assistant est appliqué et persistant',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OnboardingScreen(onCompleted: () async {}),
+      ),
+    );
+
+    await tapNext(tester);
+    await tester.enterText(find.byType(TextField).first, 'Boutique Test');
+    await tapNext(tester);
+    await tapLabel(tester, 'Passer');
+    await tapNext(tester);
+    await tapNext(tester);
+    await tester.tap(find.byKey(const ValueKey('theme-mode-dark')));
+    await tapNext(tester);
+    await tapLabel(tester, 'Passer');
+    await tapLabel(tester, 'Terminer');
+    await tester.pumpAndSettle();
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(ThemeController.storageKey), 'dark');
+    expect(ThemeController.instance.value, ThemeMode.dark);
   });
 
   testWidgets('le tutoriel peut être passé et enregistre son drapeau',

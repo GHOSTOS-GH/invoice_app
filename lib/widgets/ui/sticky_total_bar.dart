@@ -14,6 +14,7 @@ class StickyTotalBar extends StatelessWidget {
   final String actionLabel;
   final IconData actionIcon;
   final VoidCallback? onAction;
+  final VoidCallback? onAddItem;
   final bool isLoading;
   final Widget? secondary;
 
@@ -23,6 +24,7 @@ class StickyTotalBar extends StatelessWidget {
     required this.itemCount,
     required this.actionLabel,
     required this.onAction,
+    this.onAddItem,
     this.actionIcon = Icons.check_circle_outline,
     this.isLoading = false,
     this.secondary,
@@ -89,19 +91,39 @@ class StickyTotalBar extends StatelessWidget {
                 secondary!,
               ],
               const SizedBox(height: AppSpacing.md),
-              FilledButton.icon(
-                onPressed: isLoading ? null : onAction,
-                icon: isLoading
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colors.onPrimary,
-                        ),
-                      )
-                    : Icon(actionIcon, size: 20),
-                label: Text(isLoading ? 'Enregistrement...' : actionLabel),
+              Row(
+                children: [
+                  if (onAddItem != null) ...[
+                    IconButton.filled(
+                      onPressed: isLoading ? null : onAddItem,
+                      tooltip: 'Ajouter un article à la facture',
+                      icon: const Icon(Icons.add),
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(52, 52),
+                        shape: const CircleBorder(),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                  ],
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: isLoading ? null : onAction,
+                      icon: isLoading
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: colors.onPrimary,
+                              ),
+                            )
+                          : Icon(actionIcon, size: 20),
+                      label: Text(
+                        isLoading ? 'Enregistrement...' : actionLabel,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

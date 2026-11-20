@@ -33,6 +33,7 @@ L'état de référence du projet (versions, `flutter analyze`, `flutter test`) e
 - **Montants en FCFA entiers** : aucun décimal dans les calculs, l'affichage et les exports (arrondi `.round()`)
 - **Réglages PDF et images** : logo, infos boutique, éléments affichés, style (3 modèles), couleur d'accent, format image (A4 / long WhatsApp), QR code, filigrane, pied de page — tous activables/désactivables dans Paramètres → Facture (PDF & images)
 - **Mode sombre** : Système / Clair / Sombre, réglable dans Paramètres → Apparence
+- **Première configuration client** : choix du thème et sélection facultative de produits d'aliments de bétail avec leurs photos
 - **Sécurité** : identifiant et code modifiables dans l'application, stockage haché (sel + SHA-256)
 - **Sauvegarde v2** : inclut les images produits (base64) et les réglages de facture ; rétro-compatible avec les sauvegardes v1
 - **Refonte UI/UX complète** : design system Inter, thème Material 3 clair/sombre, widgets harmonisés, tous les écrans revus
@@ -44,6 +45,7 @@ L'état de référence du projet (versions, `flutter analyze`, `flutter test`) e
 - **Prix intelligent par client** : le dernier prix vendu à ce client précis est pré-rempli automatiquement et affiché dans un encart contextuel (les prix peuvent varier selon les clients)
 - Brouillon automatique : la facture en cours est sauvegardée même si on quitte l'application
 - Total à payer (`payableTotal`) et compteur d'articles mis à jour en temps réel
+- Barre de total fixe avec un bouton rond « + » pour ajouter rapidement un article
 - Finalisation en un clic
 
 ### 📝 Édition des factures (détails)

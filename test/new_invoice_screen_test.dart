@@ -86,6 +86,17 @@ void main() {
   });
 
   group('Création : suppression par swipe', () {
+    testWidgets('le bouton rond du bas ouvre l’ajout d’article',
+        (tester) async {
+      _resetData();
+      await _pumpNewInvoice(tester);
+
+      await tester.tap(find.byTooltip('Ajouter un article à la facture'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nouvel article'), findsOneWidget);
+    });
+
     testWidgets('supprimer le 2e garde les bons articles, Annuler le réinsère',
         (tester) async {
       _resetData();
