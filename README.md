@@ -39,7 +39,7 @@ L'état de référence du projet (versions, `flutter analyze`, `flutter test`) e
 
 ### 🆕 Création de facture
 - Nom du client avec **autocomplétion** basée sur l'historique
-- Ajout illimité d'articles depuis la **bibliothèque produits** (photos, catégories)
+- Ajout illimité d'articles depuis la **bibliothèque produits** (photos)
 - Quantité **obligatoire** et prix unitaire en **entiers FCFA** (clavier numérique, chiffres uniquement) : **prix vide = 1 FCFA par défaut (choix utilisateur)**, modifiable ensuite ; la quantité vide ou nulle affiche l'erreur sous le champ et n'ajoute pas l'article
 - **Prix intelligent par client** : le dernier prix vendu à ce client précis est pré-rempli automatiquement et affiché dans un encart contextuel (les prix peuvent varier selon les clients)
 - Brouillon automatique : la facture en cours est sauvegardée même si on quitte l'application
@@ -106,7 +106,7 @@ L'état de référence du projet (versions, `flutter analyze`, `flutter test`) e
 ### ⚙️ Paramètres
 - Gestion des clients enregistrés (renommer, supprimer, vider)
 - Historique des articles
-- **Bibliothèque produits** : ajout/modification avec photo compressée automatiquement et catégories — la compression (redimensionnement + encodage JPEG) est déportée sur un **isolate via `compute()`** pour ne jamais bloquer le thread UI
+- **Bibliothèque produits** : ajout/modification avec photo compressée automatiquement — la compression (redimensionnement + encodage JPEG) est déportée sur un **isolate via `compute()`** pour ne jamais bloquer le thread UI
 - Onglet **Sauvegarde** : export CSV, sauvegarde JSON et restauration (voir section dédiée)
 - Onglet **Reçu** : personnalisation du ticket thermique (boutique, logo, format 58/80 mm, éléments affichés) et configuration des imprimantes Bluetooth / Wi-Fi
 

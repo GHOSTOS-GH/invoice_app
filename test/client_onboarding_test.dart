@@ -101,7 +101,6 @@ void main() {
     await tapNext(tester);
 
     await tester.enterText(find.byType(TextField).at(0), 'Riz parfumé');
-    await tester.enterText(find.byType(TextField).at(1), 'Céréales');
     await tapNext(tester);
     await tapLabel(tester, 'Terminer');
 
@@ -127,7 +126,7 @@ void main() {
     final products = await productService.loadProducts();
     expect(products, hasLength(1));
     expect(products.single.name, 'Riz parfumé');
-    expect(products.single.category, 'Céréales');
+    expect(products.single.category, isEmpty);
 
     final auth = AuthService(edition: Edition.client);
     expect(await auth.isPasswordEnabled, isFalse);

@@ -2,13 +2,15 @@
 // Formulaire produit : même contenu pour le dialogue et la feuille modale.
 // La compression d'image reste déportée dans un isolate via compute().
 
+import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../models/product.dart';
 import '../services/product_image_store.dart';
@@ -17,6 +19,8 @@ import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import 'ui/app_sheet.dart';
 import 'ui/app_snack.dart';
+
+enum _ProductImageAction { camera, gallery, remove }
 
 /// Ouvre le formulaire produit en feuille modale (usage principal).
 Future<void> showProductFormSheet({
@@ -50,6 +54,9 @@ Future<void> showProductFormDialog({
 class ProductFormDialog extends StatefulWidget {
   final Product? product;
   final Future<void> Function(Product) onSave;
+  final Future<XFile?> Function(ImageSource source)? pickImage;
+  final Future<bool> Function()? requestCameraPermission;
+  final Future<void> Function()? openSettings;
 
   /// Vrai (par défaut) quand le formulaire est déjà placé dans une feuille.
   final bool embedded;
@@ -59,6 +66,9 @@ class ProductFormDialog extends StatefulWidget {
     this.product,
     required this.onSave,
     this.embedded = true,
+    this.pickImage,
+    this.requestCameraPermission,
+    this.openSettings,
   });
 
   @override
@@ -67,7 +77,6 @@ class ProductFormDialog extends StatefulWidget {
 
 class _ProductFormDialogState extends State<ProductFormDialog> {
   final _nameController = TextEditingController();
-  final _categoryController = TextEditingController();
   String? _imagePath;
   int? _originalFileSize;
   int? _compressedFileSize;
@@ -79,7 +88,6 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
     super.initState();
     if (widget.product != null) {
       _nameController.text = widget.product!.name;
-      _categoryController.text = widget.product!.category;
       _imagePath = widget.product!.imagePath;
     }
   }
@@ -87,17 +95,115 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   @override
   void dispose() {
     _nameController.dispose();
-    _categoryController.dispose();
     super.dispose();
   }
 
-  Future<void> _pickImage() async {
-    final XFile? image = await _picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 600,
-      maxHeight: 600,
-      imageQuality: 75,
+  Future<void> _chooseImageAction() async {
+    final action = await showModalBottomSheet<_ProductImageAction>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Prendre une photo'),
+              onTap: () =>
+                  Navigator.pop(sheetContext, _ProductImageAction.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choisir dans la galerie'),
+              onTap: () =>
+                  Navigator.pop(sheetContext, _ProductImageAction.gallery),
+            ),
+            if (_imagePath != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Supprimer la photo'),
+                onTap: () =>
+                    Navigator.pop(sheetContext, _ProductImageAction.remove),
+              ),
+          ],
+        ),
+      ),
     );
+    if (!mounted || action == null) return;
+    if (action == _ProductImageAction.remove) {
+      setState(() {
+        _imagePath = null;
+        _originalFileSize = null;
+        _compressedFileSize = null;
+      });
+      return;
+    }
+
+    final source = action == _ProductImageAction.camera
+        ? ImageSource.camera
+        : ImageSource.gallery;
+    if (source == ImageSource.camera) {
+      final requestPermission = widget.requestCameraPermission;
+      final granted = requestPermission == null
+          ? (await Permission.camera.request()).isGranted
+          : await requestPermission();
+      if (!mounted) return;
+      if (!granted) {
+        AppSnack.error(
+          context,
+          'Accès à la caméra refusé. Autorisez la caméra dans les '
+          'paramètres de l’application.',
+          actionLabel: 'Paramètres',
+          onAction: _openSettingsFromSnack,
+        );
+        return;
+      }
+    }
+
+    // Le sélecteur système ne donne accès qu'à l'image choisie, sans permission
+    // générale de lecture des photos ou du stockage sur Android.
+    await _pickImage(source);
+  }
+
+  Future<void> _openSettings() async {
+    final openSettings = widget.openSettings;
+    if (openSettings != null) {
+      await openSettings();
+      return;
+    }
+    await openAppSettings();
+  }
+
+  void _openSettingsFromSnack() {
+    unawaited(_openSettings());
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    final XFile? image;
+    try {
+      final pickImage = widget.pickImage;
+      image = pickImage == null
+          ? await _picker.pickImage(
+              source: source,
+              maxWidth: 600,
+              maxHeight: 600,
+              imageQuality: 75,
+            )
+          : await pickImage(source);
+    } on PlatformException {
+      if (!mounted) return;
+      final message = source == ImageSource.camera
+          ? 'Impossible d’ouvrir l’appareil photo. Vérifiez son autorisation '
+              'dans les paramètres.'
+          : 'Impossible d’accéder aux images. Vérifiez les autorisations dans '
+              'les paramètres puis réessayez.';
+      AppSnack.error(
+        context,
+        message,
+        actionLabel: 'Paramètres',
+        onAction: _openSettingsFromSnack,
+      );
+      return;
+    }
     if (!mounted) return;
     if (image == null) return;
 
@@ -201,9 +307,8 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
 
   Future<void> _save() async {
     final name = _nameController.text.trim();
-    final category = _categoryController.text.trim();
-    if (name.isEmpty || category.isEmpty) {
-      AppSnack.info(context, 'Nom et catégorie requis');
+    if (name.isEmpty) {
+      AppSnack.info(context, 'Le nom du produit est requis');
       return;
     }
 
@@ -214,7 +319,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
       id: widget.product?.id ??
           DateTime.now().millisecondsSinceEpoch.toString(),
       name: name,
-      category: category,
+      category: widget.product?.category,
       imagePath: _imagePath,
     );
 
@@ -287,7 +392,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
             ],
             Center(
               child: InkWell(
-                onTap: _pickImage,
+                onTap: _chooseImageAction,
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 child: Stack(
                   children: [
@@ -377,14 +482,6 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
               decoration: const InputDecoration(
                 labelText: 'Nom du produit',
                 prefixIcon: Icon(Icons.label_outline, size: 20),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _categoryController,
-              decoration: const InputDecoration(
-                labelText: 'Catégorie (ex: Boissons, Snacks)',
-                prefixIcon: Icon(Icons.category_outlined, size: 20),
               ),
             ),
             const SizedBox(height: AppSpacing.lg),

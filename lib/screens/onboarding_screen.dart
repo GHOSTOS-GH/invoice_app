@@ -48,7 +48,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final TextEditingController _password = TextEditingController();
   final TextEditingController _passwordConfirmation = TextEditingController();
   final TextEditingController _productName = TextEditingController();
-  final TextEditingController _productCategory = TextEditingController();
 
   late final AuthService _authService = widget.authService ?? AuthService();
   late final DocumentSettingsService _documentSettingsService =
@@ -81,7 +80,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _password.dispose();
     _passwordConfirmation.dispose();
     _productName.dispose();
-    _productCategory.dispose();
     super.dispose();
   }
 
@@ -91,12 +89,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       return;
     }
     if (_step == 4 && _passwordProtection && !_validPasswordFields()) return;
-    if (_step == 5 &&
-        _productName.text.trim().isNotEmpty &&
-        _productCategory.text.trim().isEmpty) {
-      setState(() => _error = 'Indiquez la catégorie du produit.');
-      return;
-    }
     if (_step == _stepCount - 1) {
       await _finish();
       return;
@@ -232,7 +224,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Product(
             id: DateTime.now().millisecondsSinceEpoch.toString(),
             name: _productName.text.trim(),
-            category: _productCategory.text.trim(),
           ),
         );
         if (!mounted) return;
@@ -498,13 +489,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               label: 'Nom du produit',
               icon: Icons.shopping_bag_outlined,
               textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            AppTextField(
-              controller: _productCategory,
-              label: 'Catégorie',
-              icon: Icons.category_outlined,
-              textInputAction: TextInputAction.done,
             ),
             TextButton(
               onPressed: _saving ? null : _next,
