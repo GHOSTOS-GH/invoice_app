@@ -770,7 +770,7 @@ class HistoryScreenState extends State<HistoryScreen>
     AppSnack.neutral(
       context,
       '${invoice.clientName} → ${newStatus.label}',
-      actionLabel: 'Annuler',
+      actionLabel: 'ANNULER',
       onAction: () => unawaited(_restoreInvoiceStatus(invoice)),
       duration: const Duration(seconds: 5),
     );

@@ -171,11 +171,11 @@ void main() {
       );
       expect(updateNotifications, (index * 2) + 1);
       expect(find.byType(SnackBar), findsOneWidget);
-      expect(find.text('Annuler'), findsOneWidget);
+      expect(find.text('ANNULER'), findsOneWidget);
       final snackBar = tester.widget<SnackBar>(find.byType(SnackBar).last);
       expect(snackBar.duration, const Duration(seconds: 5));
 
-      await tester.tap(find.text('Annuler'));
+      await tester.tap(find.text('ANNULER'));
       await tester.pumpAndSettle();
 
       final restored = repository.invoices

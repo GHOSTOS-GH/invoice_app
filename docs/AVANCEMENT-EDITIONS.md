@@ -170,7 +170,58 @@ Les deux commentaires sur la signature rappellent que les builds actuels ne remp
 - Le nouvel accès au tutoriel en édition admin a été ajouté explicitement par le prompt 9. Les autres changements sont conditionnés par l'édition : `Edition.current` reste `admin` par défaut, les valeurs admin `DocumentSettings` sont préservées, `AuthService`/`AppGate` gardent leur chemin admin, et les services d'impression et permissions protégés n'ont pas été modifiés. Les tests `app_gate_test.dart`, `auth_service_test.dart` et `document_settings_test.dart` couvrent ces invariants; la mise à jour physique de l'app admin reste non vérifiée.
 - Les appels d'activation externes, stockage Android sécurisé, comportement exact d'`ANDROID_ID`, sélection/partage de fichiers, partage WhatsApp, permissions et impression réelle sont **non vérifiés** sans téléphone.
 
-## 5. Reste à faire
+## 5. Alignement client (2026-11-20)
+
+Branche : `fix/alignement-client`, créée depuis `main` (`1de77b0`). `main`
+contient bien `feature/garde-cle-publique` (`1acd0c9`).
+
+### Diagnostic initial
+
+Le constat de départ (« modifications présentes seulement en édition admin »)
+ne correspondait pas à l'état Git : les quatre modifications n'existaient que
+sur `feature/saisie-cle-activation`, dans les commits `326d5b4` (« Supprime les
+catégories des produits ») et `8129df2` (« Améliore les photos et
+l'historique »), **non fusionnés dans `main`**. Aucune n'était conditionnée par
+`Edition`/`isClient`, et il n'existe pas de copie client des écrans concernés
+(l'assistant, le tutoriel et la page Produits sont uniques). Une compilation
+depuis `main` ne pouvait donc afficher ces modifications dans **aucune** des
+deux éditions ; seule une compilation depuis `feature/saisie-cle-activation`
+les montrait. Les deux commits ont été portés sur `fix/alignement-client`
+(`a3a5d86`, `c1ddcf7`), sans toucher à `license_core`, au Keygen, à
+`ActivationScreen`, à l'`applicationId`, à la signature ni à l'impression.
+
+| Modification | Implémentation | Conditionnement d'édition | Copie client |
+|---|---|---|---|
+| a — Catégories supprimées | `326d5b4` : `lib/models/product.dart` (lecture conservée), `lib/screens/settings/products_page.dart`, `lib/widgets/product_grid_sheet.dart`, `lib/widgets/product_form_dialog.dart`, `lib/screens/onboarding_screen.dart`, `lib/screens/settings_screen.dart`, `lib/services/product_service.dart`, `README.md` | Aucun | Aucune, écrans partagés |
+| b — Photo produit (caméra, galerie, suppression) | `8129df2` : `lib/widgets/product_form_dialog.dart` (même formulaire pour les Paramètres et la feuille de choix) | Aucun | Aucune |
+| c — Annulation du glissement de statut | `8129df2` : `lib/screens/history_screen.dart` | Aucun | Aucune |
+| d — Nombre d'articles sur la carte | `8129df2` : `lib/screens/history_screen.dart` | Aucun | Aucune |
+
+### Corrections complémentaires de cette branche
+
+- Tri alphabétique (insensible à la casse) des produits dans
+  `lib/screens/settings/products_page.dart` et `lib/widgets/product_grid_sheet.dart`.
+- Bouton d'annulation du SnackBar libellé « ANNULER » dans
+  `lib/screens/history_screen.dart`.
+- Réglage de test `Edition.debugOverride` / `Edition.resetOverride`
+  (`@visibleForTesting`) dans `lib/config/edition.dart` pour exécuter les
+  mêmes tests dans les deux éditions.
+- `android/app/src/main/AndroidManifest.xml` déclare `CAMERA` (aucun manifeste
+  de flavor séparé) ; la demande d'exécution est déjà gérée par
+  `ProductFormDialog` (refus → message clair + accès aux paramètres).
+
+### Vérifications
+
+| Commande | Résultat |
+|---|---|
+| `flutter analyze` | 0 problème. |
+| `flutter test --concurrency=1` | 285 tests, tous verts (dont 14 nouveaux dans `test/editions_alignment_test.dart`, exécutés une fois en admin et une fois en client). |
+
+Aucun `flutter build` n'a été lancé. Restent **non vérifiés** sans appareil :
+la caméra réelle et la boîte de dialogue de permission Android, le sélecteur
+galeries, ainsi que le rendu visuel des deux éditions installées.
+
+## 6. Reste à faire
 
 À reprendre dans l'ordre des prompts :
 

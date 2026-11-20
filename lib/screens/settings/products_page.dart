@@ -56,9 +56,14 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   List<Product> get _filtered {
-    return _products.where((product) {
+    final products = _products.where((product) {
       return _query.isEmpty || product.name.toLowerCase().contains(_query);
     }).toList();
+    products.sort((a, b) {
+      final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return byName != 0 ? byName : a.name.compareTo(b.name);
+    });
+    return products;
   }
 
   Future<void> _addProduct() async {
