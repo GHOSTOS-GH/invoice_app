@@ -77,6 +77,7 @@ class ProductFormDialog extends StatefulWidget {
 
 class _ProductFormDialogState extends State<ProductFormDialog> {
   final _nameController = TextEditingController();
+  final _priceController = TextEditingController();
   String? _imagePath;
   int? _originalFileSize;
   int? _compressedFileSize;
@@ -88,6 +89,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
     super.initState();
     if (widget.product != null) {
       _nameController.text = widget.product!.name;
+      _priceController.text = widget.product!.defaultPrice?.toString() ?? '';
       _imagePath = widget.product!.imagePath;
     }
   }
@@ -95,6 +97,7 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
   @override
   void dispose() {
     _nameController.dispose();
+    _priceController.dispose();
     super.dispose();
   }
 
@@ -315,12 +318,14 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
     setState(() => _isLoading = true);
 
     final previousImagePath = widget.product?.imagePath;
+    final rawPrice = int.tryParse(_priceController.text.trim());
     final product = Product(
       id: widget.product?.id ??
           DateTime.now().millisecondsSinceEpoch.toString(),
       name: name,
       category: widget.product?.category,
       imagePath: _imagePath,
+      defaultPrice: rawPrice != null && rawPrice > 0 ? rawPrice : null,
     );
 
     // L'ancienne image est supprimée seulement si elle a été remplacée.
@@ -482,6 +487,17 @@ class _ProductFormDialogState extends State<ProductFormDialog> {
               decoration: const InputDecoration(
                 labelText: 'Nom du produit',
                 prefixIcon: Icon(Icons.label_outline, size: 20),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _priceController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Prix par défaut (FCFA)',
+                prefixIcon: Icon(Icons.payments_outlined, size: 20),
+                helperText: 'Optionnel : préremplit le prix de l’article',
               ),
             ),
             const SizedBox(height: AppSpacing.lg),

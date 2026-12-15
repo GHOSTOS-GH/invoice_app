@@ -46,11 +46,26 @@ class StorageService {
   }
 
   // ---------- Brouillon de facture ----------
-  Future<void> saveDraft(Invoice draft) async {
+  /// [extra] ajoute des clés propres au brouillon (choix de paiement) sans
+  /// toucher au modèle de facture : les anciens JSON restent lisibles.
+  Future<void> saveDraft(Invoice draft, {Map<String, dynamic>? extra}) async {
     final prefs = await SharedPreferences.getInstance();
     final json = draft.toJson();
+    if (extra != null) json.addAll(extra);
     final jsonString = jsonEncode(json);
     await prefs.setString(Constants.draftInvoiceKey, jsonString);
+  }
+
+  /// Clés complémentaires du brouillon (null si absent ou illisible).
+  Future<Map<String, dynamic>?> loadDraftExtra() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(Constants.draftInvoiceKey);
+    if (raw == null) return null;
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<Invoice?> loadDraft() async {

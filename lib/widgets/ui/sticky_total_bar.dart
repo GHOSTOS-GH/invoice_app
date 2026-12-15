@@ -18,6 +18,9 @@ class StickyTotalBar extends StatelessWidget {
   final bool isLoading;
   final Widget? secondary;
 
+  /// Nombre d'articles à prix provisoire (« Prix à confirmer »).
+  final int provisionalCount;
+
   const StickyTotalBar({
     super.key,
     required this.total,
@@ -28,6 +31,7 @@ class StickyTotalBar extends StatelessWidget {
     this.actionIcon = Icons.check_circle_outline,
     this.isLoading = false,
     this.secondary,
+    this.provisionalCount = 0,
   });
 
   @override
@@ -78,11 +82,36 @@ class StickyTotalBar extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    articles,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colors.textMuted,
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        articles,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.textMuted,
+                        ),
+                      ),
+                      if (provisionalCount > 0) ...[
+                        const SizedBox(height: 2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.warning.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '$provisionalCount prix à confirmer',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.warning,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),

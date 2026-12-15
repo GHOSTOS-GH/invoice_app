@@ -1,6 +1,14 @@
 // lib/models/invoice.dart
 import 'dart:collection';
 
+import 'payment.dart';
+
+export 'payment.dart';
+
+/// Prix d'un article provisoire : laissé vide, il vaut 1 FCFA et la ligne
+/// porte alors la mention « Prix à confirmer ».
+const int kProvisionalPrice = 1;
+
 /// Compteur monotone garantissant l'unicité de deux ids générés dans la même
 /// microseconde.
 int _invoiceItemIdSequence = 0;
@@ -33,6 +41,9 @@ class InvoiceItem {
 
   /// Sous-total de la ligne en FCFA (entier).
   int get subtotal => quantity * unitPrice;
+
+  /// Vrai si le prix n'a pas été confirmé (prix = 1 FCFA par défaut).
+  bool get isProvisional => unitPrice == kProvisionalPrice;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -97,6 +108,10 @@ class Invoice {
   /// modèle : c'est un pourcentage, pas une somme d'argent.
   final double taxRate;
 
+  /// Paiements encaissés. null = facture « non suivie » (ancien JSON sans la
+  /// clé `payments`) ; une liste, même vide, = suivi activé.
+  final List<Payment>? _payments;
+
   Invoice({
     required this.id,
     required this.clientName,
@@ -106,7 +121,43 @@ class Invoice {
     this.notes,
     this.discount = 0,
     this.taxRate = 0,
-  }) : _items = List.unmodifiable(items);
+    List<Payment>? payments,
+  })  : _items = List.unmodifiable(items),
+        _payments =
+            payments == null ? null : List<Payment>.unmodifiable(payments);
+
+  /// Paiements de la facture, ou null si le suivi est désactivé.
+  List<Payment>? get payments =>
+      _payments == null ? null : UnmodifiableListView<Payment>(_payments!);
+
+  bool get isPaymentTracked => _payments != null;
+
+  int get paidTotal {
+    final list = _payments;
+    if (list == null) return 0;
+    return list.fold(0, (sum, payment) => sum + payment.amount);
+  }
+
+  /// Reste à payer (jamais négatif).
+  int get balance {
+    final diff = payableTotal - paidTotal;
+    return diff < 0 ? 0 : diff;
+  }
+
+  /// Trop-perçu éventuel (0 si aucun).
+  int get overpaid {
+    final diff = paidTotal - payableTotal;
+    return diff < 0 ? 0 : diff;
+  }
+
+  PaymentStatus get paymentStatus {
+    if (!isPaymentTracked) return PaymentStatus.untracked;
+    if (payableTotal <= 0 || paidTotal >= payableTotal) {
+      return PaymentStatus.paid;
+    }
+    if (paidTotal <= 0) return PaymentStatus.unpaid;
+    return PaymentStatus.partial;
+  }
 
   UnmodifiableListView<InvoiceItem> get items => UnmodifiableListView(_items);
 
@@ -145,10 +196,14 @@ class Invoice {
         'notes': notes,
         'discount': discount,
         'taxRate': taxRate,
+        if (_payments != null)
+          'payments': _payments!.map((p) => p.toJson()).toList(),
       };
 
   /// Lit une facture, y compris depuis les anciens JSON (prix 99.99,
   /// remise 10.5…) : les montants sont arrondis via `.round()`.
+  ///
+  /// Un JSON SANS la clé `payments` donne une facture non suivie (null).
   factory Invoice.fromJson(Map<String, dynamic> json) => Invoice(
         id: json['id'] as String,
         clientName: json['clientName'] as String,
@@ -163,8 +218,17 @@ class Invoice {
         notes: json['notes'] as String?,
         discount: (json['discount'] as num?)?.round() ?? 0,
         taxRate: (json['taxRate'] as num?)?.toDouble() ?? 0,
+        payments: json['payments'] is List
+            ? (json['payments'] as List)
+                .whereType<Map>()
+                .map((e) => Payment.fromJson(e.cast<String, dynamic>()))
+                .toList()
+            : null,
       );
 
+  static const Object _paymentsUnset = Object();
+
+  /// [payments] : omis = inchangé ; `null` = rendre la facture non suivie.
   Invoice copyWith({
     String? id,
     String? clientName,
@@ -174,6 +238,7 @@ class Invoice {
     String? notes,
     int? discount,
     double? taxRate,
+    Object? payments = _paymentsUnset,
   }) =>
       Invoice(
         id: id ?? this.id,
@@ -184,5 +249,10 @@ class Invoice {
         notes: notes ?? this.notes,
         discount: discount ?? this.discount,
         taxRate: taxRate ?? this.taxRate,
+        payments: identical(payments, _paymentsUnset)
+            ? _payments
+            : (payments == null
+                ? null
+                : List<Payment>.from(payments as Iterable)),
       );
 }

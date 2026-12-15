@@ -9,6 +9,7 @@ import '../../services/product_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
+import '../../utils/formatters.dart';
 import '../../widgets/product_form_dialog.dart';
 import '../../widgets/skeleton_loader.dart';
 import '../../widgets/ui/ui.dart';
@@ -296,6 +297,18 @@ class _ProductTile extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (product.defaultPrice != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    formatCurrency(product.defaultPrice!),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

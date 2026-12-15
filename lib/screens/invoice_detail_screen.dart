@@ -6,14 +6,19 @@ import 'package:intl/intl.dart';
 import '../models/invoice.dart';
 import '../models/product.dart';
 import '../services/client_price_index.dart';
+import '../services/client_service.dart';
 import '../services/demo_service.dart';
+import '../services/payment_settings_service.dart';
 import '../services/invoice_image_service.dart';
 import '../services/invoice_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../utils/formatters.dart';
+import '../utils/number_to_words_fr.dart';
+import '../utils/text_utils.dart';
 import '../widgets/last_price_hint.dart';
+import '../widgets/payment_status_badge.dart';
 import '../widgets/product_grid_sheet.dart';
 import '../widgets/ui/ui.dart';
 import 'new_invoice_screen.dart';
@@ -95,6 +100,14 @@ class _ItemDraft {
 
 enum _DetailAction { archiver, dupliquer, supprimer }
 
+class _PriceSuggestion {
+  final int? price;
+  final String? source;
+  final DateTime? date;
+
+  const _PriceSuggestion({this.price, this.source, this.date});
+}
+
 class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   late Invoice _invoice;
 
@@ -128,11 +141,14 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   String? _quantityError;
   String? _discountError;
   String? _taxRateError;
+  PaymentSettings _paymentSettings = PaymentSettings.defaults();
+  bool _rememberNewItemPrice = false;
 
   @override
   void initState() {
     super.initState();
     _invoice = widget.invoice;
+    _loadPaymentData();
     _original = widget.invoice;
     _draftStatus = _invoice.status;
     _clientNameController = TextEditingController(text: _invoice.clientName);
@@ -158,9 +174,39 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     super.dispose();
   }
 
+  Future<void> _loadPaymentData() async {
+    final settings = await PaymentSettingsService.instance.loadSettings();
+    await ClientService.instance.load();
+    if (!mounted) return;
+    _invoice = _syncInvoiceFromRepository(_invoice);
+    setState(() {
+      _paymentSettings = settings;
+    });
+  }
+
+  /// Préfère la version la plus récente du repository (paiements ajoutés).
+  Invoice _syncInvoiceFromRepository(Invoice fallback) {
+    final match = _repository.invoices
+        .where((candidate) => candidate.id == fallback.id)
+        .toList();
+    return match.isEmpty ? fallback : match.first;
+  }
+
   void _onClientNameChangedForPrices() {
     if (!mounted) return;
     setState(() {});
+  }
+
+  String? get _resolvedClientForPanel {
+    final text = _clientNameController.text.trim();
+    if (text.isEmpty) return null;
+    final fiche = ClientService.instance.findByName(text);
+    if (fiche != null) return fiche.name;
+    final key = normalizeKey(text);
+    for (final name in _priceIndex.clientNames()) {
+      if (normalizeKey(name) == key) return name;
+    }
+    return null;
   }
 
   /// Dernière vente de [product] au client saisi, en excluant la facture
@@ -170,6 +216,35 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         product.name,
         excludeInvoiceId: _invoice.id,
       );
+
+  /// Suggestion de prix : prix spécial > dernier prix pour ce client > prix
+  /// par défaut du produit > vide.
+  _PriceSuggestion _suggestionFor(Product product) {
+    final client = _resolvedClientForPanel;
+    if (client != null) {
+      final special = ClientService.instance.specialPriceFor(
+        client,
+        product.name,
+      );
+      if (special != null && special > 0) {
+        return _PriceSuggestion(price: special, source: 'Prix spécial');
+      }
+      final sale = _lastSaleFor(product);
+      if (sale != null) {
+        final date = DateFormat('dd/MM/yyyy', 'fr_FR').format(sale.date);
+        return _PriceSuggestion(
+          price: sale.price,
+          date: sale.date,
+          source: 'Dernier prix, le $date',
+        );
+      }
+    }
+    final defaultPrice = product.defaultPrice;
+    if (defaultPrice != null && defaultPrice > 0) {
+      return _PriceSuggestion(price: defaultPrice, source: 'Prix par défaut');
+    }
+    return const _PriceSuggestion();
+  }
 
   String _formatDate(DateTime date) =>
       DateFormat('dd MMMM yyyy à HH:mm', 'fr_FR').format(date);
@@ -287,6 +362,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           : _notesController.text.trim(),
       discount: _parseAmount(_discountController.text),
       taxRate: (int.tryParse(_taxRateController.text.trim()) ?? 0).toDouble(),
+      payments: _invoice.payments,
     );
   }
 
@@ -306,19 +382,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       final isSameProduct = _selectedProduct?.id == product.id;
       _selectedProduct = product;
       if (!isSameProduct) {
-        // Pré-remplit le prix avec le dernier prix vendu à ce client,
-        // hors facture en cours d'édition.
-        final lastSale = _lastSaleFor(product);
-        if (lastSale != null) {
-          _priceController.text = lastSale.price.toString();
-        } else {
-          _priceController.clear();
-        }
+        // Nouveau produit : pré-remplit le prix avec la suggestion.
+        _rememberNewItemPrice = false;
+        final suggestion = _suggestionFor(product);
+        _priceController.text = suggestion.price?.toString() ?? '';
       }
     });
   }
 
-  void _addNewItem() {
+  Future<void> _addNewItem() async {
     final quantity = int.tryParse(_quantityController.text.trim());
     final rawPrice = int.tryParse(_priceController.text.trim());
     // Prix vide ou nul : 1 FCFA par défaut (choix utilisateur), modifiable
@@ -339,8 +411,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     // Quantité invalide : le panneau reste ouvert, l'article n'est pas ajouté.
     if (_quantityError != null) return;
 
+    final productName = _selectedProduct!.name;
+    final client = _resolvedClientForPanel;
+    if (_rememberNewItemPrice && client != null) {
+      await ClientService.instance.setSpecialPrice(client, productName, price);
+      if (!mounted) return;
+    }
+
     final item = InvoiceItem(
-      name: _selectedProduct!.name,
+      name: productName,
       quantity: quantity!,
       unitPrice: price,
     );
@@ -352,6 +431,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       _quantityController.clear();
       _priceController.clear();
       _quantityError = null;
+      _rememberNewItemPrice = false;
     });
   }
 
@@ -359,8 +439,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     final colors = AppColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final selectedProduct = _selectedProduct;
-    final lastSale =
-        selectedProduct == null ? null : _lastSaleFor(selectedProduct);
+    final suggestion =
+        selectedProduct == null ? const _PriceSuggestion() : _suggestionFor(selectedProduct);
+    final resolvedClient = _resolvedClientForPanel;
+    final enteredPrice = int.tryParse(_priceController.text.trim());
+    final canRemember = resolvedClient != null &&
+        selectedProduct != null &&
+        enteredPrice != null &&
+        enteredPrice > 0 &&
+        enteredPrice != suggestion.price;
 
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -454,6 +541,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             controller: _priceController,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               labelText: 'Prix unitaire (FCFA)',
               prefixIcon: Icon(Icons.payments_outlined, size: 20),
@@ -461,15 +549,31 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             ),
           ),
           LastPriceHint(
-            lastPrice: lastSale?.price,
-            lastDate: lastSale?.date,
-            clientName: _clientNameController.text,
-            onUsePrice: lastSale == null
+            lastPrice: suggestion.price,
+            lastDate: suggestion.date,
+            sourceLabel: suggestion.source,
+            clientName: resolvedClient ?? _clientNameController.text,
+            onUsePrice: suggestion.price == null
                 ? null
                 : () => setState(() {
-                      _priceController.text = lastSale.price.toString();
+                      _priceController.text =
+                          suggestion.price.toString();
                     }),
           ),
+          if (canRemember)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _rememberNewItemPrice,
+              onChanged: (value) =>
+                  setState(() => _rememberNewItemPrice = value ?? false),
+              title: Text(
+                'Mémoriser ce prix pour $resolvedClient',
+                style: textTheme.bodySmall?.copyWith(
+                  color: colors.textBody,
+                ),
+              ),
+            ),
           const SizedBox(height: AppSpacing.lg),
           FilledButton.icon(
             onPressed: _addNewItem,
@@ -559,6 +663,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           : _notesController.text.trim(),
       discount: discount,
       taxRate: taxRate.toDouble(),
+      payments: _invoice.payments,
     );
 
     await _repository.update(updatedInvoice);
@@ -702,6 +807,8 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   _buildItemsSection(),
                   const SizedBox(height: AppSpacing.lg),
                   _buildTotalsCard(display),
+                  const SizedBox(height: AppSpacing.lg),
+                  _buildPaymentsCard(display),
                   const SizedBox(height: AppSpacing.xl),
                 ],
               ),
@@ -1154,6 +1261,260 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
               ),
             ],
           ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            amountInWordsFrWithCurrency(display.payableTotal),
+            style: textTheme.bodySmall?.copyWith(
+              color: colors.textMuted,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- Paiements ----------
+
+  Future<void> _followPayment() async {
+    final updated = _invoice.copyWith(
+      payments: _invoice.payments ?? const <Payment>[],
+    );
+    await _repository.update(updated);
+    if (!mounted) return;
+    setState(() {
+      _invoice = updated;
+      _original = updated;
+    });
+    widget.onInvoiceUpdated();
+  }
+
+  Future<void> _openPaymentSheet({bool settle = false}) async {
+    if (!_invoice.isPaymentTracked) return;
+    final balance = _displayInvoice.balance;
+    if (balance <= 0) {
+      AppSnack.info(context, 'Cette facture est déjà soldée');
+      return;
+    }
+    final payment = await showAppSheet<Payment>(
+      context: context,
+      maxHeightFactor: 0.85,
+      builder: (_) => _PaymentEntrySheet(
+        maxAmount: balance,
+        initialAmount: settle ? balance : balance,
+        settings: _paymentSettings,
+      ),
+    );
+    if (payment == null || !mounted) return;
+    final updated = _invoice.copyWith(
+      payments: <Payment>[...?_invoice.payments, payment],
+    );
+    await _repository.update(updated);
+    if (!mounted) return;
+    setState(() {
+      _invoice = updated;
+      _original = updated;
+    });
+    widget.onInvoiceUpdated();
+    if (!mounted) return;
+    AppSnack.success(context, 'Paiement enregistré');
+  }
+
+  Future<void> _deletePayment(Payment payment) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        title: const Text('Supprimer ce paiement ?'),
+        content: Text(
+          '${formatCurrency(payment.amount)} · ${payment.method.label}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(
+              'Supprimer',
+              style: TextStyle(color: AppColors.of(context).danger),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    final updated = _invoice.copyWith(
+      payments: <Payment>[
+        ...?_invoice.payments?.where((p) => p.id != payment.id),
+      ],
+    );
+    await _repository.update(updated);
+    if (!mounted) return;
+    setState(() {
+      _invoice = updated;
+      _original = updated;
+    });
+    widget.onInvoiceUpdated();
+  }
+
+  Widget _buildPaymentsCard(Invoice display) {
+    final colors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final payments = _invoice.payments;
+
+    if (payments == null) {
+      return AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionHeader(
+              title: 'Paiements',
+              icon: Icons.payments_outlined,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Le suivi des paiements est désactivé pour cette facture.',
+              style: textTheme.bodySmall?.copyWith(color: colors.textMuted),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            OutlinedButton.icon(
+              onPressed: _isEditing ? null : _followPayment,
+              icon: const Icon(Icons.playlist_add_check, size: 18),
+              label: const Text('Suivre le paiement'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final paid = display.paidTotal;
+    final due = display.payableTotal;
+    final balance = display.balance;
+    final progress = due <= 0 ? 1.0 : (paid / due).clamp(0.0, 1.0);
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader(
+            title: 'Paiements',
+            icon: Icons.payments_outlined,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          LinearProgressIndicator(
+            value: progress,
+            minHeight: 8,
+            borderRadius: BorderRadius.circular(999),
+            color: colors.success,
+            backgroundColor: colors.surfaceAlt,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Payé : ${formatCurrency(paid)}',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.textBody,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  'Reste : ${formatCurrency(balance)}',
+                  textAlign: TextAlign.right,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.textBody,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (display.overpaid > 0) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Trop-perçu : ${formatCurrency(display.overpaid)}',
+              style: textTheme.bodySmall?.copyWith(
+                color: colors.warning,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+          if (payments.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            for (final payment in payments)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${payment.method.label} · ${formatCurrency(payment.amount)}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.textStrong,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '${DateFormat('dd/MM/yyyy', 'fr_FR').format(payment.date)}'
+                            '${payment.note != null && payment.note!.trim().isNotEmpty ? ' · ${payment.note!.trim()}' : ''}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 20),
+                      color: colors.danger,
+                      tooltip: 'Supprimer le paiement',
+                      onPressed: _isEditing
+                          ? null
+                          : () => _deletePayment(payment),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: (_isEditing || balance <= 0)
+                      ? null
+                      : () => _openPaymentSheet(),
+                  icon: const Icon(Icons.add_card, size: 18),
+                  label: const Text('Encaisser'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: (_isEditing || balance <= 0)
+                      ? null
+                      : () => _openPaymentSheet(settle: true),
+                  icon: const Icon(Icons.done_all, size: 18),
+                  label: const Text('Solder'),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -1293,6 +1654,13 @@ class _CompactItemView extends StatelessWidget {
             ),
           ],
         ),
+        if (item.isProvisional) ...[
+          const SizedBox(height: AppSpacing.xs),
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: ProvisionalBadge(),
+          ),
+        ],
       ],
     );
   }
@@ -1322,6 +1690,7 @@ class _EditableItemTileState extends State<_EditableItemTile> {
   late final TextEditingController _nameController;
   late final TextEditingController _quantityController;
   late final TextEditingController _priceController;
+  final FocusNode _priceFocusNode = FocusNode();
 
   @override
   void initState() {
@@ -1336,6 +1705,7 @@ class _EditableItemTileState extends State<_EditableItemTile> {
     _nameController.dispose();
     _quantityController.dispose();
     _priceController.dispose();
+    _priceFocusNode.dispose();
     super.dispose();
   }
 
@@ -1415,6 +1785,7 @@ class _EditableItemTileState extends State<_EditableItemTile> {
             Expanded(
               child: TextField(
                 controller: _priceController,
+                focusNode: _priceFocusNode,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 onChanged: (_) => _emit(),
@@ -1429,6 +1800,15 @@ class _EditableItemTileState extends State<_EditableItemTile> {
             ),
           ],
         ),
+        if (widget.draft.unitPriceValue == kProvisionalPrice) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ProvisionalBadge(
+              onTap: () => _priceFocusNode.requestFocus(),
+            ),
+          ),
+        ],
         Align(
           alignment: Alignment.centerRight,
           child: IconButton(
@@ -1439,6 +1819,169 @@ class _EditableItemTileState extends State<_EditableItemTile> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Feuille d'encaissement d'un paiement sur une facture.
+class _PaymentEntrySheet extends StatefulWidget {
+  final int maxAmount;
+  final int initialAmount;
+  final PaymentSettings settings;
+
+  const _PaymentEntrySheet({
+    required this.maxAmount,
+    required this.initialAmount,
+    required this.settings,
+  });
+
+  @override
+  State<_PaymentEntrySheet> createState() => _PaymentEntrySheetState();
+}
+
+class _PaymentEntrySheetState extends State<_PaymentEntrySheet> {
+  late final TextEditingController _amountController;
+  final TextEditingController _noteController = TextEditingController();
+  late PaymentMethod _method;
+  DateTime _date = DateTime.now();
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _amountController =
+        TextEditingController(text: widget.initialAmount.toString());
+    final enabled = widget.settings.enabledMethods;
+    _method = enabled.contains(widget.settings.defaultMethod)
+        ? widget.settings.defaultMethod
+        : (enabled.isEmpty ? PaymentMethod.especes : enabled.first);
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      locale: const Locale('fr', 'FR'),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _date = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _date.hour,
+          _date.minute,
+        ));
+  }
+
+  void _validateAndSubmit() {
+    final amount = int.tryParse(_amountController.text.trim()) ?? 0;
+    if (amount <= 0) {
+      setState(() => _error = 'Montant obligatoire (entier supérieur à 0)');
+      return;
+    }
+    if (amount > widget.maxAmount) {
+      setState(() => _error =
+          'Le montant dépasse le reste à payer (${formatCurrency(widget.maxAmount)})');
+      return;
+    }
+    final note = _noteController.text.trim();
+    Navigator.pop(
+      context,
+      Payment(
+        amount: amount,
+        date: _date,
+        method: _method,
+        note: note.isEmpty ? null : note,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final methods = widget.settings.enabledMethods.toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    final selected = methods.contains(_method) ? _method : methods.first;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SectionHeader(
+            title: 'Encaisser',
+            icon: Icons.payments_outlined,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _amountController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            decoration: InputDecoration(
+              labelText: 'Montant (FCFA)',
+              errorText: _error,
+              prefixIcon: const Icon(Icons.payments_outlined, size: 20),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          DropdownButtonFormField<PaymentMethod>(
+            key: ValueKey('entry-method-${selected.name}'),
+            initialValue: selected,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Moyen de paiement'),
+            items: [
+              for (final method in methods)
+                DropdownMenuItem(
+                  value: method,
+                  child: Text(method.label),
+                ),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => _method = value);
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            onPressed: _pickDate,
+            icon: const Icon(Icons.calendar_today, size: 18),
+            label: Text(
+              'Date : ${DateFormat('dd/MM/yyyy', 'fr_FR').format(_date)}',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _noteController,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Note (optionnel)',
+              prefixIcon: Icon(Icons.sticky_note_2_outlined, size: 20),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          FilledButton.icon(
+            onPressed: _validateAndSubmit,
+            icon: Icon(Icons.check, size: 20, color: colors.onPrimary),
+            label: const Text('Enregistrer le paiement'),
+          ),
+        ],
+      ),
     );
   }
 }

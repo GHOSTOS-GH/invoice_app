@@ -18,6 +18,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../models/document_settings.dart';
 import '../../models/invoice.dart';
 import '../../utils/formatters.dart';
+import '../../utils/number_to_words_fr.dart';
 import 'pdf_assets.dart';
 import 'pdf_palette.dart';
 
@@ -112,7 +113,11 @@ class InvoicePdfBuilder {
         (settings.showNotes && (invoice.notes?.trim().isNotEmpty ?? false)) ||
             settings.hasPaymentInfo ||
             settings.hasQr;
-    return 330 + 40.0 * invoice.items.length + (hasClosing ? 120 : 0);
+    final wordsHeight = settings.showAmountInWords ? 48 : 0;
+    return 330 +
+        40.0 * invoice.items.length +
+        (hasClosing ? 120 : 0) +
+        wordsHeight;
   }
 }
 
@@ -180,6 +185,31 @@ class _InvoiceLayout {
                     color: palette.accent,
                     fontSize: 64,
                     fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (settings.showPaidStamp &&
+        invoice.isPaymentTracked &&
+        invoice.paymentStatus == PaymentStatus.paid) {
+      layers.add(
+        pw.Positioned.fill(
+          child: pw.Center(
+            child: pw.Transform.rotate(
+              angle: -0.35,
+              child: pw.Opacity(
+                opacity: 0.22,
+                child: pw.Text(
+                  'PAYÉE',
+                  style: pw.TextStyle(
+                    color: const PdfColor.fromInt(0xFF15803D),
+                    fontSize: 72,
+                    fontWeight: pw.FontWeight.bold,
+                    letterSpacing: 6,
                   ),
                 ),
               ),
@@ -605,6 +635,10 @@ class _InvoiceLayout {
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
         _totalsBlock(),
+        if (settings.showAmountInWords) ...[
+          pw.SizedBox(height: 8),
+          _amountInWordsBlock(),
+        ],
         if (settings.showNotes && notes.isNotEmpty) ...[
           pw.SizedBox(height: 12),
           _notesBlock(notes),
@@ -696,6 +730,25 @@ class _InvoiceLayout {
                 color: valueColor,
               ),
             ),
+            if (settings.showPaymentSummary && invoice.isPaymentTracked) ...[
+              pw.SizedBox(height: 6),
+              pw.Container(height: 0.6, color: dividerColor),
+              pw.SizedBox(height: 5),
+              _totalLine(
+                'Déjà payé',
+                formatCurrency(invoice.paidTotal),
+                labelColor: labelColor,
+                valueColor: valueColor,
+                fontSize: 8.4,
+              ),
+              _totalLine(
+                'Reste à payer',
+                formatCurrency(invoice.balance),
+                labelColor: labelColor,
+                valueColor: valueColor,
+                fontSize: 8.4,
+              ),
+            ],
             if (settings.showTotalsSummary) ...[
               pw.SizedBox(height: 6),
               pw.Container(height: 0.6, color: dividerColor),
@@ -739,6 +792,32 @@ class _InvoiceLayout {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  pw.Widget _amountInWordsBlock() {
+    final label = settings.amountInWordsLabel.trim().isEmpty
+        ? 'Arrêtée la présente facture à la somme de'
+        : settings.amountInWordsLabel.trim();
+    final capitalized =
+        label.substring(0, 1).toUpperCase() + label.substring(1);
+    final words = amountInWordsFrWithCurrency(invoice.payableTotal);
+    final figures = formatCurrency(invoice.payableTotal);
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: pw.BoxDecoration(
+        color: palette.surfaceAlt,
+        borderRadius: pw.BorderRadius.circular(6),
+      ),
+      child: pw.Text(
+        '$capitalized $words ($figures).',
+        style: pw.TextStyle(
+          fontSize: 9,
+          fontStyle: pw.FontStyle.italic,
+          color: palette.ink,
+        ),
       ),
     );
   }

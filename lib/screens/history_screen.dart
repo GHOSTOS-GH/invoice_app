@@ -17,9 +17,13 @@ import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../utils/formatters.dart';
+import '../widgets/payment_status_badge.dart';
 import '../widgets/skeleton_loader.dart';
 import '../widgets/ui/ui.dart';
+import 'debts_screen.dart';
 import 'invoice_detail_screen.dart';
+
+enum PaymentFilter { all, unpaid, partial, paid, untracked }
 
 enum SortOption {
   dateDesc,
@@ -69,6 +73,10 @@ class HistoryScreenState extends State<HistoryScreen>
 
   // Filtre par période de dates (ex: factures du 10/02 au 11/02)
   DateTimeRange? _filterDateRange;
+
+  // Filtre de paiement et filtre « prix à confirmer ».
+  PaymentFilter _paymentFilter = PaymentFilter.all;
+  bool _onlyProvisional = false;
 
   // Option de tri
   SortOption _currentSort = SortOption.dateDesc;
@@ -185,8 +193,146 @@ class HistoryScreenState extends State<HistoryScreen>
           .where((invoice) => _statusFilters.contains(invoice.status))
           .toList();
     }
+    switch (_paymentFilter) {
+      case PaymentFilter.all:
+        break;
+      case PaymentFilter.unpaid:
+        result = result
+            .where((i) => i.paymentStatus == PaymentStatus.unpaid)
+            .toList();
+        break;
+      case PaymentFilter.partial:
+        result = result
+            .where((i) => i.paymentStatus == PaymentStatus.partial)
+            .toList();
+        break;
+      case PaymentFilter.paid:
+        result = result
+            .where((i) => i.paymentStatus == PaymentStatus.paid)
+            .toList();
+        break;
+      case PaymentFilter.untracked:
+        result = result
+            .where((i) => i.paymentStatus == PaymentStatus.untracked)
+            .toList();
+        break;
+    }
+    if (_onlyProvisional) {
+      result =
+          result.where((i) => i.items.any((item) => item.isProvisional)).toList();
+    }
     _sortRows(result);
     return result;
+  }
+
+  void _setPaymentFilter(PaymentFilter filter) {
+    setState(() {
+      _paymentFilter = _paymentFilter == filter && filter != PaymentFilter.all
+          ? PaymentFilter.all
+          : filter;
+      _filteredInvoices = _applyFilters();
+      _displayedCount = 50;
+    });
+  }
+
+  void _toggleProvisionalFilter() {
+    setState(() {
+      _onlyProvisional = !_onlyProvisional;
+      _filteredInvoices = _applyFilters();
+      _displayedCount = 50;
+    });
+  }
+
+  int get _untrackedCount =>
+      _baseFiltered().where((i) => !i.isPaymentTracked).length;
+
+  Future<void> _trackSelected() async {
+    if (_selectedIds.isEmpty) return;
+    final updates = _invoices
+        .where((inv) =>
+            _selectedIds.contains(inv.id) && !inv.isPaymentTracked)
+        .map((inv) => inv.copyWith(payments: const <Payment>[]))
+        .toList();
+    if (updates.isEmpty) {
+      AppSnack.info(context, 'Aucune facture non suivie sélectionnée');
+      return;
+    }
+    await _repository.updateMany(updates);
+    if (!mounted) return;
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+    widget.onInvoiceUpdated();
+    if (!mounted) return;
+    AppSnack.success(context, '${updates.length} facture(s) suivie(s)');
+  }
+
+  Future<void> _markSelectedPaid() async {
+    if (_selectedIds.isEmpty) return;
+    final targets = _invoices
+        .where((inv) =>
+            _selectedIds.contains(inv.id) &&
+            !inv.isPaymentTracked &&
+            inv.payableTotal > 0)
+        .toList();
+    if (targets.isEmpty) {
+      AppSnack.info(context, 'Aucune facture non suivie sélectionnée');
+      return;
+    }
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        title: const Text('Marquer payées ?'),
+        content: Text(
+          '${targets.length} facture(s) seront marquées payées en totalité '
+          'à leur date.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Marquer payées'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    final updates = targets
+        .map(
+          (inv) => inv.copyWith(
+            payments: <Payment>[
+              Payment(
+                amount: inv.payableTotal,
+                date: inv.createdAt,
+                method: PaymentMethod.autre,
+                note: 'Historique',
+              ),
+            ],
+          ),
+        )
+        .toList();
+    await _repository.updateMany(updates);
+    if (!mounted) return;
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+    widget.onInvoiceUpdated();
+    if (!mounted) return;
+    AppSnack.success(context, '${updates.length} facture(s) marquée(s) payée(s)');
+  }
+
+  void _openDebts() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const DebtsScreen()),
+    );
   }
 
   void _sortRows(List<Invoice> rows) {
@@ -440,10 +586,13 @@ class HistoryScreenState extends State<HistoryScreen>
           });
         },
         onExportCsv: _exportFilteredCsv,
+        onOpenDebts: _openDebts,
         onResetFilters: () {
           if (!mounted) return;
           setState(() {
             _statusFilters.clear();
+            _paymentFilter = PaymentFilter.all;
+            _onlyProvisional = false;
             _filterDateRange = null;
             _currentSort = SortOption.dateDesc;
             _searchController.clear();
@@ -591,6 +740,86 @@ class HistoryScreenState extends State<HistoryScreen>
               ],
             ),
           ),
+          const SizedBox(height: AppSpacing.sm),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _PaymentFilterChip(
+                  label: 'Tout',
+                  selected: _paymentFilter == PaymentFilter.all,
+                  onTap: () => _setPaymentFilter(PaymentFilter.all),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                _PaymentFilterChip(
+                  label: 'Impayées',
+                  selected: _paymentFilter == PaymentFilter.unpaid,
+                  onTap: () => _setPaymentFilter(PaymentFilter.unpaid),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                _PaymentFilterChip(
+                  label: 'Acompte',
+                  selected: _paymentFilter == PaymentFilter.partial,
+                  onTap: () => _setPaymentFilter(PaymentFilter.partial),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                _PaymentFilterChip(
+                  label: 'Payées',
+                  selected: _paymentFilter == PaymentFilter.paid,
+                  onTap: () => _setPaymentFilter(PaymentFilter.paid),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                _PaymentFilterChip(
+                  label: 'Non suivies',
+                  selected: _paymentFilter == PaymentFilter.untracked,
+                  onTap: () => _setPaymentFilter(PaymentFilter.untracked),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                _PaymentFilterChip(
+                  label: 'Prix à confirmer',
+                  selected: _onlyProvisional,
+                  onTap: _toggleProvisionalFilter,
+                ),
+              ],
+            ),
+          ),
+          if (_untrackedCount > 0 && _paymentFilter != PaymentFilter.untracked) ...[
+            const SizedBox(height: AppSpacing.sm),
+            InkWell(
+              onTap: () => _setPaymentFilter(PaymentFilter.untracked),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.info.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: colors.info.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, size: 18, color: colors.info),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        '$_untrackedCount ancienne(s) facture(s) non suivie(s)',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.info,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, size: 18, color: colors.info),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
@@ -881,6 +1110,23 @@ class HistoryScreenState extends State<HistoryScreen>
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   StatusBadge(status: invoice.status, compact: true),
+                  if (invoice.isPaymentTracked) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    PaymentStatusBadge(invoice: invoice, compact: true),
+                  ],
+                  if (invoice.items.any((item) => item.isProvisional)) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      '${invoice.items.where((item) => item.isProvisional).length} prix à confirmer',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: colors.warning,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ],
@@ -921,7 +1167,26 @@ class HistoryScreenState extends State<HistoryScreen>
                 tooltip: 'Supprimer la sélection',
                 onPressed: hasSelection ? _deleteSelected : null,
               ),
-              const SizedBox(width: AppSpacing.sm),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                tooltip: 'Actions de paiement',
+                enabled: hasSelection,
+                onSelected: (value) {
+                  if (value == 'paid') _markSelectedPaid();
+                  if (value == 'track') _trackSelected();
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem<String>(
+                    value: 'paid',
+                    child: Text('Marquer payées'),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'track',
+                    child: Text('Suivre le paiement'),
+                  ),
+                ],
+              ),
+              const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: FilledButton.icon(
                   onPressed: hasSelection ? _exportSelected : null,
@@ -1015,6 +1280,51 @@ class _StatusFilterChip extends StatelessWidget {
   }
 }
 
+/// Puce de filtre de paiement (ou prix à confirmer).
+class _PaymentFilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PaymentFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: selected
+              ? colors.primary.withValues(alpha: 0.12)
+              : colors.surfaceAlt,
+          borderRadius: BorderRadius.circular(999),
+          border:
+              Border.all(color: selected ? colors.primary : colors.border),
+        ),
+        child: Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: selected ? colors.primary : colors.textBody,
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Puce de période : ouvre le sélecteur de dates, avec effacement possible.
 class _PeriodChip extends StatelessWidget {
   final DateTimeRange? range;
@@ -1093,6 +1403,7 @@ class _HistoryOptionsSheet extends StatelessWidget {
   final int filteredCount;
   final ValueChanged<SortOption> onSort;
   final VoidCallback onExportCsv;
+  final VoidCallback onOpenDebts;
   final VoidCallback onResetFilters;
 
   const _HistoryOptionsSheet({
@@ -1100,6 +1411,7 @@ class _HistoryOptionsSheet extends StatelessWidget {
     required this.filteredCount,
     required this.onSort,
     required this.onExportCsv,
+    required this.onOpenDebts,
     required this.onResetFilters,
   });
 
@@ -1156,6 +1468,17 @@ class _HistoryOptionsSheet extends StatelessWidget {
           onTap: () {
             Navigator.pop(context);
             onExportCsv();
+          },
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          minVerticalPadding: AppSpacing.sm,
+          leading: Icon(Icons.account_balance_wallet_outlined,
+              color: colors.primary),
+          title: const Text('Dettes clients'),
+          onTap: () {
+            Navigator.pop(context);
+            onOpenDebts();
           },
         ),
         ListTile(

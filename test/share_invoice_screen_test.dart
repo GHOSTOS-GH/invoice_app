@@ -105,7 +105,7 @@ void main() {
     expect(find.byType(Image), findsWidgets);
     expect(find.text('Modèle'), findsOneWidget);
     expect(find.text('Format de sortie'), findsOneWidget);
-    expect(find.text('Partager'), findsOneWidget);
+    expect(find.text('Partager le fichier'), findsOneWidget);
     expect(find.text('Reçu thermique (58 / 80 mm)'), findsOneWidget);
     // Le PDF est le format par défaut, prévisualisé en A4.
     expect(renderer.lastFormat, DocumentImageFormat.a4);

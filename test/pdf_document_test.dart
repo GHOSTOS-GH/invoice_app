@@ -254,11 +254,15 @@ void main() {
       expect(
           InvoicePdfBuilder.estimateLongHeight(
               _invoice(itemCount: 3), settings),
-          330 + 120 + 120);
+          330 + 120 + 120 + 48);
       expect(
         InvoicePdfBuilder.estimateLongHeight(
           _invoice(itemCount: 3, notes: null),
-          const DocumentSettings(showPaymentInfo: false, showQr: false),
+          const DocumentSettings(
+            showPaymentInfo: false,
+            showQr: false,
+            showAmountInWords: false,
+          ),
         ),
         330 + 120,
       );

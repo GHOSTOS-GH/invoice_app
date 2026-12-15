@@ -150,6 +150,8 @@ void main() {
       final testCase = cases[index];
       final card = find.byKey(Key('swipe_${testCase.id}'));
       await tester.ensureVisible(card);
+      // Laisse le défilement se poser avant de calculer le point de glissement.
+      await tester.pumpAndSettle();
       await tester.drag(
         card,
         Offset(testCase.forward ? 500 : -500, 0),

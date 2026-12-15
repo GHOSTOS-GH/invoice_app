@@ -15,10 +15,12 @@ import 'screens/stats_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/tutorial_screen.dart';
 import 'services/auth_service.dart';
+import 'services/client_service.dart';
 import 'services/demo_service.dart';
 import 'services/document_settings_service.dart';
 import 'services/invoice_repository.dart';
 import 'services/license_service.dart';
+import 'services/payment_settings_service.dart';
 import 'services/product_image_store.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
@@ -36,6 +38,9 @@ void main() async {
   await InvoiceRepository().load();
   // Réglages du document de facture (PDF & images).
   await DocumentSettingsService.instance.loadSettings();
+  // Fiches clients et réglages des paiements.
+  await ClientService.instance.load();
+  await PaymentSettingsService.instance.loadSettings();
   runApp(const InvoiceApp());
 }
 

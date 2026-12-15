@@ -101,7 +101,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Catégorie'), findsNothing);
-        expect(find.byType(TextField), findsOneWidget);
+        // Nom du produit + prix par défaut (FCFA).
+        expect(find.byType(TextField), findsNWidgets(2));
 
         await tester.tap(find.byIcon(Icons.add_photo_alternate_outlined));
         await tester.pumpAndSettle();

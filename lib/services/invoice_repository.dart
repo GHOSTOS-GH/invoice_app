@@ -109,6 +109,28 @@ class InvoiceRepository extends ChangeNotifier {
     return _persist();
   }
 
+  /// Met à jour plusieurs factures en une seule écriture atomique (un seul
+  /// notify, un seul persist).
+  Future<void> updateMany(Iterable<Invoice> invoices) {
+    final updates = invoices.toList();
+    if (updates.isEmpty) return Future<void>.value();
+    final copy = List<Invoice>.from(_invoices);
+    for (final invoice in updates) {
+      final index = copy.indexWhere((item) => item.id == invoice.id);
+      if (index == -1) {
+        copy.add(invoice);
+      } else {
+        copy[index] = invoice;
+      }
+    }
+    _invoices = copy;
+    _isLoaded = true;
+    _hasLoadError = false;
+    _loadError = null;
+    notifyListeners();
+    return _persist();
+  }
+
   void _upsert(Invoice invoice) {
     final index = _invoices.indexWhere((item) => item.id == invoice.id);
     if (index == -1) {
