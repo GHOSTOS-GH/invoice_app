@@ -48,5 +48,18 @@
   - `test/modernisation_pdf_test.dart`
   - `test/modernisation_data_test.dart`
   - `test/modernisation_price_test.dart`
-- **2026-12-15 — P1 FIN** : analyse, suite complète, greps, fusion, tag,
-  tentative de push et build de contrôle (voir rapport final).
+- **2026-12-15 — P1 FIN** :
+  - Analyse : aucun problème hors dépréciations SDK 3.50 (104 infos) et
+    `tools/keygen` (13 erreurs préexistantes).
+  - Tests : **356 tests** (355 verts). Seul échec : le test de durée
+    `Robustesse 1 000 factures : recherche « client 500 » en moins de 500 ms`,
+    déjà en échec à la baseline sur cette machine ; il passe seul.
+  - Greps : 0 `print(` hors `debugPrint`, 0 `withOpacity`, 0 `pw.Page(`,
+    aucune couleur en dur hors `lib/theme` et `PdfColor` du PDF.
+  - Git : fusion `--no-ff` dans `main`, tag `v3.1.1-fonctions`, branche et
+    `main` poussés sur `origin`.
+  - Build de contrôle : **échec** avec la commande demandée. Flutter installé
+    = 3.50.2, qui exige Gradle ≥ 9.3.1 et AGP ≥ 9.1.1 ; le projet est réglé
+    pour Flutter 3.44.0 (Gradle 8.14, AGP 8.11.1, KGP 2.2.20). Même avec
+    `--android-skip-build-dependency-validation`, l’AGP 8.11.1 est incompatible
+    avec le plugin Flutter 3.50.2. Configuration Android non modifiée.
