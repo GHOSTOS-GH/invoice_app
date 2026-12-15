@@ -61,6 +61,7 @@ class _DocumentSettingsPageState extends State<DocumentSettingsPage> {
   final TextEditingController _qrText = TextEditingController();
   final TextEditingController _footer1 = TextEditingController();
   final TextEditingController _footer2 = TextEditingController();
+  final TextEditingController _amountWordsLabel = TextEditingController();
 
   @override
   void initState() {
@@ -80,6 +81,7 @@ class _DocumentSettingsPageState extends State<DocumentSettingsPage> {
     _qrText.dispose();
     _footer1.dispose();
     _footer2.dispose();
+    _amountWordsLabel.dispose();
     super.dispose();
   }
 
@@ -155,6 +157,7 @@ class _DocumentSettingsPageState extends State<DocumentSettingsPage> {
     sync(_qrText, settings.qrCustomText);
     sync(_footer1, settings.footerLine1);
     sync(_footer2, settings.footerLine2);
+    sync(_amountWordsLabel, settings.amountInWordsLabel);
   }
 
   // --------------------------------------------------------------- aperçu
@@ -337,6 +340,12 @@ class _DocumentSettingsPageState extends State<DocumentSettingsPage> {
                   title: 'Paiement & QR',
                   icon: Icons.qr_code_2_outlined,
                   children: _paymentSection(settings),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                _Section(
+                  title: 'Montant en lettres',
+                  icon: Icons.translate_outlined,
+                  children: _amountWordsSection(settings),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _Section(
@@ -698,6 +707,20 @@ class _DocumentSettingsPageState extends State<DocumentSettingsPage> {
         ],
         const SizedBox(height: AppSpacing.sm),
         _switchTile(
+          title: 'Résumé des paiements',
+          subtitle: 'Lignes « Déjà payé » et « Reste à payer »',
+          value: settings.showPaymentSummary,
+          onChanged: (value) =>
+              _save(settings.copyWith(showPaymentSummary: value)),
+        ),
+        _switchTile(
+          title: 'Tampon PAYÉE',
+          subtitle: 'Tampon diagonal discret quand la facture est soldée',
+          value: settings.showPaidStamp,
+          onChanged: (value) => _save(settings.copyWith(showPaidStamp: value)),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _switchTile(
           title: 'QR code',
           value: settings.showQr,
           onChanged: (value) => _save(settings.copyWith(showQr: value)),
@@ -723,6 +746,28 @@ class _DocumentSettingsPageState extends State<DocumentSettingsPage> {
               onChanged: (value) =>
                   _save(settings.copyWith(qrCustomText: value)),
             ),
+        ],
+      ];
+
+  List<Widget> _amountWordsSection(DocumentSettings settings) => [
+        _switchTile(
+          title: 'Montant en lettres',
+          subtitle: 'Somme en toutes lettres sous les totaux',
+          value: settings.showAmountInWords,
+          onChanged: (value) =>
+              _save(settings.copyWith(showAmountInWords: value)),
+        ),
+        if (settings.showAmountInWords) ...[
+          const SizedBox(height: AppSpacing.sm),
+          AppTextField(
+            controller: _amountWordsLabel,
+            label: 'Phrase d’introduction',
+            icon: Icons.short_text,
+            maxLines: 3,
+            minLines: 1,
+            onChanged: (value) =>
+                _save(settings.copyWith(amountInWordsLabel: value)),
+          ),
         ],
       ];
 

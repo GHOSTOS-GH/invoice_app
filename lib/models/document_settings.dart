@@ -86,8 +86,8 @@ enum DocumentQrContent {
 /// valide, sans jamais lever d'exception.
 @immutable
 class DocumentSettings {
-  /// Version du schéma JSON enregistré (v2 : qualités d'image relevées).
-  static const int currentVersion = 2;
+  /// Version du schéma JSON enregistré (v3 : paiement et montant en lettres).
+  static const int currentVersion = 3;
 
   /// Logo utilisé tant que l'utilisateur n'en a pas choisi un autre.
   static const String defaultLogoAsset = 'assets/watermark/logo.png';
@@ -135,6 +135,16 @@ class DocumentSettings {
   final bool showPaymentInfo;
   final String paymentInfoText;
 
+  /// Lignes « Déjà payé » et « Reste à payer » sur les factures suivies.
+  final bool showPaymentSummary;
+
+  /// Tampon « PAYÉE » en diagonale quand la facture est soldée.
+  final bool showPaidStamp;
+
+  // ---------- Montant en lettres ----------
+  final bool showAmountInWords;
+  final String amountInWordsLabel;
+
   // ---------- QR ----------
   final bool showQr;
   final DocumentQrContent qrContentMode;
@@ -179,6 +189,11 @@ class DocumentSettings {
     this.showNotes = true,
     this.showPaymentInfo = false,
     this.paymentInfoText = '',
+    this.showPaymentSummary = true,
+    this.showPaidStamp = true,
+    this.showAmountInWords = true,
+    this.amountInWordsLabel =
+        'Arrêtée la présente facture à la somme de',
     this.showQr = false,
     this.qrContentMode = DocumentQrContent.reference,
     this.qrCustomText = '',
@@ -244,6 +259,10 @@ class DocumentSettings {
     bool? showNotes,
     bool? showPaymentInfo,
     String? paymentInfoText,
+    bool? showPaymentSummary,
+    bool? showPaidStamp,
+    bool? showAmountInWords,
+    String? amountInWordsLabel,
     bool? showQr,
     DocumentQrContent? qrContentMode,
     String? qrCustomText,
@@ -277,6 +296,10 @@ class DocumentSettings {
         showNotes: showNotes ?? this.showNotes,
         showPaymentInfo: showPaymentInfo ?? this.showPaymentInfo,
         paymentInfoText: paymentInfoText ?? this.paymentInfoText,
+        showPaymentSummary: showPaymentSummary ?? this.showPaymentSummary,
+        showPaidStamp: showPaidStamp ?? this.showPaidStamp,
+        showAmountInWords: showAmountInWords ?? this.showAmountInWords,
+        amountInWordsLabel: amountInWordsLabel ?? this.amountInWordsLabel,
         showQr: showQr ?? this.showQr,
         qrContentMode: qrContentMode ?? this.qrContentMode,
         qrCustomText: qrCustomText ?? this.qrCustomText,
@@ -312,6 +335,10 @@ class DocumentSettings {
         'showNotes': showNotes,
         'showPaymentInfo': showPaymentInfo,
         'paymentInfoText': paymentInfoText,
+        'showPaymentSummary': showPaymentSummary,
+        'showPaidStamp': showPaidStamp,
+        'showAmountInWords': showAmountInWords,
+        'amountInWordsLabel': amountInWordsLabel,
         'showQr': showQr,
         'qrContentMode': qrContentMode.name,
         'qrCustomText': qrCustomText,
@@ -367,7 +394,7 @@ class DocumentSettings {
     var imageQuality =
         DocumentImageQuality.fromName(readEnumName('imageQuality'));
     var resolvedJpgQuality = jpgQuality;
-    if (storedVersion < currentVersion &&
+    if (storedVersion < 2 &&
         imageQuality == DocumentImageQuality.standard &&
         resolvedJpgQuality == 85) {
       imageQuality = DocumentImageQuality.high;
@@ -406,6 +433,13 @@ class DocumentSettings {
       showNotes: readBool('showNotes', fallback.showNotes),
       showPaymentInfo: readBool('showPaymentInfo', fallback.showPaymentInfo),
       paymentInfoText: readString('paymentInfoText', fallback.paymentInfoText),
+      showPaymentSummary:
+          readBool('showPaymentSummary', fallback.showPaymentSummary),
+      showPaidStamp: readBool('showPaidStamp', fallback.showPaidStamp),
+      showAmountInWords:
+          readBool('showAmountInWords', fallback.showAmountInWords),
+      amountInWordsLabel:
+          readString('amountInWordsLabel', fallback.amountInWordsLabel),
       showQr: readBool('showQr', fallback.showQr),
       qrContentMode: DocumentQrContent.fromName(readEnumName('qrContentMode')),
       qrCustomText: readString('qrCustomText', fallback.qrCustomText),
@@ -443,6 +477,10 @@ class DocumentSettings {
         showNotes,
         showPaymentInfo,
         paymentInfoText,
+        showPaymentSummary,
+        showPaidStamp,
+        showAmountInWords,
+        amountInWordsLabel,
         showQr,
         qrContentMode,
         qrCustomText,

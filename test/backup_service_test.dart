@@ -58,7 +58,8 @@ void main() {
     expect(
       lines.first,
       'Date;Réf;Client;Statut;Article;Quantité;Prix unitaire;'
-      'Sous-total article;Sous-total facture;Remise;TVA;Total à payer;Notes',
+      'Sous-total article;Sous-total facture;Remise;TVA;Total à payer;'
+      'Payé;Reste;Statut de paiement;Notes',
     );
 
     // Échappement des champs contenant « ; » ou des guillemets
@@ -71,10 +72,12 @@ void main() {
     // Première ligne : totaux de la facture renseignés (7 500 + 5 002)
     expect(
       lines[1],
-      contains(';5;1500;7500;12502;0;0;12502;"Note avec ; point-virgule"'),
+      contains(
+        ';5;1500;7500;12502;0;0;12502;;;Non suivie;"Note avec ; point-virgule"',
+      ),
     );
     // Ligne suivante : totaux facture et notes VIDES (sommes Excel justes)
-    expect(lines[2], contains(';2;2501;5002;;;;;'));
+    expect(lines[2], contains(';2;2501;5002;;;;;;;;'));
   });
 
   test('invoicesToCsv remplit remise, TVA et total à payer sur la 1re ligne',
@@ -93,8 +96,11 @@ void main() {
 
     final lines = BackupService().invoicesToCsv([inv]).split('\r\n');
     // Sous-total 15 000 → TVA (15 000 − 500) × 18 % = 2 610 → 17 110
-    expect(lines[1], endsWith(';10000;15000;500;2610;17110;'));
-    expect(lines[2], endsWith(';2;2500;5000;;;;;'));
+    expect(
+      lines[1],
+      endsWith(';10000;15000;500;2610;17110;;;Non suivie;'),
+    );
+    expect(lines[2], endsWith(';2;2500;5000;;;;;;;;'));
   });
 
   test('sauvegarde JSON puis restauration conserve les données', () async {

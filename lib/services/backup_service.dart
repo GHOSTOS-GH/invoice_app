@@ -12,12 +12,15 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/client.dart';
 import '../models/invoice.dart';
 import '../models/product.dart';
 import '../utils/constants.dart';
+import 'client_service.dart';
 import 'document_settings_service.dart';
 import 'history_service.dart';
 import 'invoice_repository.dart';
+import 'payment_settings_service.dart';
 import 'product_image_store.dart';
 import 'product_service.dart';
 import 'receipt_settings_service.dart';
@@ -44,6 +47,8 @@ class _ParsedBackup {
   final Map<String, Uint8List> productImages;
   final String? receiptSettings;
   final String? documentSettings;
+  final List<Client> clients;
+  final String? paymentSettings;
 
   const _ParsedBackup({
     required this.invoices,
@@ -53,6 +58,8 @@ class _ParsedBackup {
     required this.productImages,
     required this.receiptSettings,
     required this.documentSettings,
+    required this.clients,
+    required this.paymentSettings,
   });
 
   RestoreResult get result => RestoreResult(
@@ -106,6 +113,9 @@ class BackupService {
         'Remise',
         'TVA',
         'Total à payer',
+        'Payé',
+        'Reste',
+        'Statut de paiement',
         'Notes',
       ],
     ];
@@ -114,6 +124,7 @@ class BackupService {
       final date = DateFormat('dd/MM/yyyy HH:mm', 'fr_FR').format(inv.createdAt);
       final ref = _refId(inv.id);
       final notes = inv.notes ?? '';
+      final tracked = inv.isPaymentTracked;
       var first = true;
       for (final item in inv.items) {
         rows.add([
@@ -129,6 +140,9 @@ class BackupService {
           first ? '${inv.discountApplied}' : '',
           first ? '${inv.taxAmount}' : '',
           first ? '${inv.payableTotal}' : '',
+          first ? (tracked ? '${inv.paidTotal}' : '') : '',
+          first ? (tracked ? '${inv.balance}' : '') : '',
+          first ? inv.paymentStatus.label : '',
           first ? notes : '',
         ]);
         first = false;
@@ -162,6 +176,8 @@ class BackupService {
     final historyService = HistoryService();
     final clientNames = await historyService.getClientNames();
     final productNames = await historyService.getProductNames();
+    final clientService = ClientService.instance;
+    if (!clientService.isLoaded) await clientService.load();
     final prefs = await SharedPreferences.getInstance();
     // Toujours présente : les réglages du document voyagent avec les données
     // (bruts s'ils existent déjà, sinon les valeurs par défaut).
@@ -180,6 +196,9 @@ class BackupService {
       'productNames': productNames,
       'productImages': await _collectProductImages(products),
       'documentSettings': documentSettings,
+      'clients': clientService.clients.map((c) => c.toJson()).toList(),
+      'paymentSettings': prefs.getString(Constants.paymentSettingsKey) ??
+          jsonEncode(PaymentSettingsService.instance.settings.toJson()),
     };
 
     final receiptSettings = prefs.getString(Constants.receiptSettingsKey);
@@ -308,6 +327,21 @@ class BackupService {
 
     final receiptSettings = decoded['receiptSettings'];
     final documentSettings = decoded['documentSettings'];
+    final paymentSettings = decoded['paymentSettings'];
+
+    final clients = <Client>[];
+    final clientsRaw = decoded['clients'];
+    if (clientsRaw is List) {
+      for (final entry in clientsRaw) {
+        if (entry is! Map) continue;
+        try {
+          final client = Client.fromJson(entry.cast<String, dynamic>());
+          if (client.name.trim().isNotEmpty) clients.add(client);
+        } catch (_) {
+          // Entrée ignorée : une sauvegarde ancienne ou abîmée ne bloque pas.
+        }
+      }
+    }
 
     return _ParsedBackup(
       invoices: invoices,
@@ -317,6 +351,8 @@ class BackupService {
       productImages: images,
       receiptSettings: receiptSettings is String ? receiptSettings : null,
       documentSettings: documentSettings is String ? documentSettings : null,
+      clients: clients,
+      paymentSettings: paymentSettings is String ? paymentSettings : null,
     );
   }
 
@@ -346,6 +382,15 @@ class BackupService {
         parsed.documentSettings!,
       );
       await DocumentSettingsService.instance.loadSettings();
+    }
+    // Une sauvegarde sans clients = aucune fiche (rétro-compatible).
+    await ClientService.instance.replaceAll(parsed.clients);
+    if (parsed.paymentSettings != null) {
+      await prefs.setString(
+        Constants.paymentSettingsKey,
+        parsed.paymentSettings!,
+      );
+      await PaymentSettingsService.instance.loadSettings();
     }
   }
 

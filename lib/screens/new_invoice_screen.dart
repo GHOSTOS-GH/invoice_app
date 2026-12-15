@@ -6,6 +6,8 @@ import '../models/product.dart';
 import '../services/storage_service.dart';
 import '../services/history_service.dart';
 import '../services/client_price_index.dart';
+import '../services/client_service.dart';
+import '../services/payment_settings_service.dart';
 import '../services/invoice_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
@@ -14,7 +16,11 @@ import '../utils/formatters.dart';
 import '../utils/text_utils.dart';
 import '../widgets/product_grid_sheet.dart';
 import '../widgets/last_price_hint.dart';
+import '../widgets/payment_status_badge.dart';
 import '../widgets/ui/ui.dart';
+import 'package:intl/intl.dart';
+
+enum _PaymentChoice { unpaid, deposit, full }
 
 class NewInvoiceScreen extends StatefulWidget {
   final VoidCallback onInvoiceCreated;
@@ -38,6 +44,10 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
   final List<InvoiceItem> _items = [];
   bool _isLoading = false;
   final FocusNode _clientFocusNode = FocusNode();
+  final TextEditingController _depositController = TextEditingController();
+  PaymentSettings _paymentSettings = PaymentSettings.defaults();
+  _PaymentChoice _paymentChoice = _PaymentChoice.unpaid;
+  PaymentMethod _depositMethod = PaymentMethod.especes;
 
   // Nom appliqué par une suggestion : tant que le champ garde ce texte, la
   // liste de suggestions reste fermée (elle ne se rouvre pas au focus).
@@ -53,6 +63,10 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
   }
 
   Future<void> _loadInitialData() async {
+    _paymentSettings = await PaymentSettingsService.instance.loadSettings();
+    await ClientService.instance.load();
+    if (!mounted) return;
+    _depositMethod = _paymentSettings.defaultMethod;
     if (widget.initialInvoice != null) {
       _clientNameController.text = widget.initialInvoice!.clientName;
       _items.addAll(
@@ -68,6 +82,21 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
           _clientNameController.text = draft.clientName;
         }
         _items.addAll(draft.items);
+      }
+      final extra = await _storageService.loadDraftExtra();
+      if (!mounted) return;
+      if (extra != null && draft != null) {
+        final rawChoice = extra['draft_payment_choice'];
+        for (final choice in _PaymentChoice.values) {
+          if (choice.name == rawChoice) _paymentChoice = choice;
+        }
+        final rawAmount = extra['draft_deposit_amount'];
+        if (rawAmount is String) _depositController.text = rawAmount;
+        final rawMethod = extra['draft_deposit_method'];
+        final parsed = PaymentMethod.fromName(rawMethod as String?);
+        if (_paymentSettings.enabledMethods.contains(parsed)) {
+          _depositMethod = parsed;
+        }
       }
     }
     // Garantit que les derniers prix sont disponibles (chargement unique).
@@ -93,6 +122,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
     _clientNameController.removeListener(_onClientNameChanged);
     _clientNameController.dispose();
     _clientFocusNode.dispose();
+    _depositController.dispose();
     super.dispose();
   }
 
@@ -109,7 +139,11 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
       createdAt: DateTime.now(),
       items: List.from(_items),
     );
-    await _storageService.saveDraft(draft);
+    await _storageService.saveDraft(draft, extra: <String, dynamic>{
+      'draft_payment_choice': _paymentChoice.name,
+      'draft_deposit_amount': _depositController.text,
+      'draft_deposit_method': _depositMethod.name,
+    });
   }
 
   // ---------- Client ----------
@@ -253,6 +287,106 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
         items: List.from(_items),
       );
 
+  /// Paiements créés à la finalisation selon le choix de la carte
+  /// « Paiement ». null = facture non suivie.
+  List<Payment>? _plannedPayments(Invoice invoice) {
+    if (!_paymentSettings.trackNewInvoices) return null;
+    final now = DateTime.now();
+    switch (_paymentChoice) {
+      case _PaymentChoice.unpaid:
+        return const <Payment>[];
+      case _PaymentChoice.deposit:
+        final amount = int.tryParse(_depositController.text.trim()) ?? 0;
+        if (amount <= 0) return const <Payment>[];
+        return [
+          Payment(amount: amount, date: now, method: _depositMethod),
+        ];
+      case _PaymentChoice.full:
+        final amount = invoice.payableTotal;
+        if (amount <= 0) return const <Payment>[];
+        return [
+          Payment(amount: amount, date: now, method: _depositMethod),
+        ];
+    }
+  }
+
+  Future<void> _openClientInfoSheet() async {
+    final name = _clientNameController.text.trim();
+    if (name.isEmpty) return;
+    final client = ClientService.instance.findByName(name);
+    final phone = TextEditingController(text: client?.phone ?? '');
+    final address = TextEditingController(text: client?.address ?? '');
+    final note = TextEditingController(text: client?.note ?? '');
+    try {
+      await showAppSheet<void>(
+        context: context,
+        builder: (sheetContext) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SectionHeader(
+                title: 'Infos du client',
+                subtitle: name,
+                icon: Icons.person_outline,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Téléphone',
+                  prefixIcon: Icon(Icons.phone_outlined, size: 20),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: address,
+                decoration: const InputDecoration(
+                  labelText: 'Adresse',
+                  prefixIcon: Icon(Icons.place_outlined, size: 20),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: note,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Note',
+                  prefixIcon: Icon(Icons.sticky_note_2_outlined, size: 20),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              FilledButton(
+                onPressed: () => Navigator.pop(sheetContext),
+                child: const Text('Enregistrer'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted) return;
+      await ClientService.instance.saveInfo(
+        name,
+        phone: phone.text,
+        address: address.text,
+        note: note.text,
+      );
+    } finally {
+      phone.dispose();
+      address.dispose();
+      note.dispose();
+    }
+    if (!mounted) return;
+    setState(() {});
+  }
+
   Future<void> _finalizeInvoice() async {
     if (_items.isEmpty) {
       AppSnack.info(
@@ -269,11 +403,14 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
         ? 'Client inconnu'
         : _clientNameController.text.trim();
 
-    final invoice = Invoice(
+    final baseInvoice = Invoice(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       clientName: clientName,
       createdAt: DateTime.now(),
       items: List.from(_items),
+    );
+    final invoice = baseInvoice.copyWith(
+      payments: _plannedPayments(baseInvoice),
     );
 
     try {
@@ -289,6 +426,9 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
         _clientNameController.clear();
         _items.clear();
         _isLoading = false;
+        _paymentChoice = _PaymentChoice.unpaid;
+        _depositController.clear();
+        _depositMethod = _paymentSettings.defaultMethod;
       });
 
       AppSnack.success(context, 'Facture enregistrée avec succès !');
@@ -338,6 +478,8 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
     setState(() {
       _clientNameController.clear();
       _items.clear();
+      _paymentChoice = _PaymentChoice.unpaid;
+      _depositController.clear();
     });
     AppSnack.neutral(context, 'Brouillon effacé');
   }
@@ -370,7 +512,32 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
           children: [
             _buildClientSection(),
             Expanded(
-              child: _items.isEmpty ? _buildEmptyState() : _buildItemsList(),
+              // La carte Paiement vit dans la zone défilante (sous les
+              // articles) : elle reste au-dessus de la barre de total sans
+              // jamais écraser la liste sur un écran bas ou en paysage.
+              child: _items.isEmpty
+                  ? SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          _buildEmptyState(),
+                          if (_paymentSettings.trackNewInvoices)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.lg,
+                                0,
+                                AppSpacing.lg,
+                                AppSpacing.lg,
+                              ),
+                              child: ClipRRect(
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.md),
+                                child: _buildPaymentCard(),
+                              ),
+                            ),
+                        ],
+                      ),
+                    )
+                  : _buildItemsList(),
             ),
             StickyTotalBar(
               total: _previewInvoice.payableTotal,
@@ -379,6 +546,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
               isLoading: _isLoading,
               onAction: _items.isEmpty ? null : _finalizeInvoice,
               onAddItem: _openAddItemSheet,
+              provisionalCount: _items.where((item) => item.isProvisional).length,
             ),
           ],
         ),
@@ -406,10 +574,180 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
               ClientAvatar(name: _clientNameController.text),
               const SizedBox(width: AppSpacing.md),
               Expanded(child: _buildClientField()),
+              IconButton(
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                tooltip: 'Infos du client',
+                onPressed: _clientNameController.text.trim().isEmpty
+                    ? null
+                    : _openClientInfoSheet,
+              ),
             ],
           ),
+          if (_clientFichePhone != null) _buildPhoneChip(_clientFichePhone!),
           if (_singleStartingClient != null)
             _buildExistingClientLine(_singleStartingClient!),
+        ],
+      ),
+    );
+  }
+
+  String? get _clientFichePhone {
+    final fiche =
+        ClientService.instance.findByName(_clientNameController.text.trim());
+    final phone = fiche?.phone?.trim();
+    return (phone == null || phone.isEmpty) ? null : phone;
+  }
+
+  Widget _buildPhoneChip(String phone) {
+    final colors = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        children: [
+          Icon(Icons.phone_outlined, size: 16, color: colors.success),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              phone,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colors.textBody,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentCard() {
+    final colors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final methods = _paymentSettings.enabledMethods.toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    final selectedMethod = methods.contains(_depositMethod)
+        ? _depositMethod
+        : methods.first;
+
+    Widget choiceChip(_PaymentChoice choice, String label) {
+      final selected = _paymentChoice == choice;
+      return InkWell(
+        onTap: () {
+          setState(() => _paymentChoice = choice);
+          _saveDraft();
+        },
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          decoration: BoxDecoration(
+            color: selected
+                ? colors.primary.withValues(alpha: 0.12)
+                : colors.surfaceAlt,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? colors.primary : colors.border,
+            ),
+          ),
+          child: Text(
+            label,
+            style: textTheme.labelSmall?.copyWith(
+              color: selected ? colors.primary : colors.textBody,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      color: colors.surface,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.payments_outlined, size: 18, color: colors.primary),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                'Paiement',
+                style: textTheme.titleSmall?.copyWith(
+                  color: colors.textStrong,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              choiceChip(_PaymentChoice.unpaid, 'Non payé'),
+              choiceChip(_PaymentChoice.deposit, 'Acompte'),
+              choiceChip(_PaymentChoice.full, 'Payé en totalité'),
+            ],
+          ),
+          if (_paymentChoice == _PaymentChoice.deposit) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    controller: _depositController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                    ],
+                    onChanged: (_) => _saveDraft(),
+                    decoration: const InputDecoration(
+                      labelText: 'Montant de l’acompte (FCFA)',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<PaymentMethod>(
+                    key: ValueKey('deposit-method-${selectedMethod.name}'),
+                    initialValue: selectedMethod,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Moyen',
+                      isDense: true,
+                    ),
+                    items: [
+                      for (final method in methods)
+                        DropdownMenuItem(
+                          value: method,
+                          child: Text(
+                            method.label,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() => _depositMethod = value);
+                      _saveDraft();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -521,10 +859,17 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
   }
 
   Widget _buildItemsList() {
+    final showPaymentCard = _paymentSettings.trackNewInvoices;
     return ListView.builder(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      itemCount: _items.length,
+      itemCount: _items.length + (showPaymentCard ? 1 : 0),
       itemBuilder: (context, index) {
+        if (index == _items.length) {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: _buildPaymentCard(),
+          );
+        }
         final item = _items[index];
         return Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -601,6 +946,10 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (item.isProvisional) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  ProvisionalBadge(onTap: () => _editItem(index)),
+                ],
               ],
             ),
           ),
@@ -615,6 +964,14 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
       ),
     );
   }
+}
+
+class _PriceSuggestion {
+  final int? price;
+  final String? source;
+  final DateTime? date;
+
+  const _PriceSuggestion({this.price, this.source, this.date});
 }
 
 /// Feuille « Nouvel article » : produit, quantité, prix et dernier prix.
@@ -638,6 +995,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
   final _priceController = TextEditingController();
   Product? _selectedProduct;
   bool _priceTouched = false;
+  bool _rememberPrice = false;
   String? _quantityError;
 
   @override
@@ -655,25 +1013,55 @@ class _AddItemSheetState extends State<_AddItemSheet> {
   }
 
   String? get _resolvedClientName {
-    final query = normalizeKey(widget.clientController.text);
+    final text = widget.clientController.text.trim();
+    final query = normalizeKey(text);
     if (query.isEmpty) return null;
+    final fiche = ClientService.instance.findByName(text);
+    if (fiche != null) return fiche.name;
     for (final name in ClientPriceIndex().clientNames()) {
       if (normalizeKey(name) == query) return name;
     }
     return null;
   }
 
-  LastSale? get _lastSale {
+  /// Priorité : prix spécial du client > dernière vente à ce client > prix par
+  /// défaut du produit > vide (1 FCFA à l'ajout).
+  _PriceSuggestion get _suggestion {
     final product = _selectedProduct;
-    if (product == null || _resolvedClientName == null) return null;
-    return ClientPriceIndex()
-        .lastSale(widget.clientController.text, product.name);
+    if (product == null) return const _PriceSuggestion();
+    final client = _resolvedClientName;
+    if (client != null) {
+      final special = ClientService.instance.specialPriceFor(
+        client,
+        product.name,
+      );
+      if (special != null && special > 0) {
+        return _PriceSuggestion(price: special, source: 'Prix spécial');
+      }
+      final sale = ClientPriceIndex().lastSale(client, product.name);
+      if (sale != null) {
+        final date =
+            DateFormat('dd/MM/yyyy', 'fr_FR').format(sale.date);
+        return _PriceSuggestion(
+          price: sale.price,
+          date: sale.date,
+          source: 'Dernier prix, le $date',
+        );
+      }
+    }
+    final defaultPrice = product.defaultPrice;
+    if (defaultPrice != null && defaultPrice > 0) {
+      return _PriceSuggestion(
+        price: defaultPrice,
+        source: 'Prix par défaut',
+      );
+    }
+    return const _PriceSuggestion();
   }
 
-  void _syncPriceFromLastSale() {
+  void _syncSuggestedPrice() {
     if (_priceTouched) return;
-    final sale = _lastSale;
-    final text = sale == null ? '' : sale.price.toString();
+    final text = _suggestion.price?.toString() ?? '';
     if (_priceController.text == text) return;
     _priceController.text = text;
   }
@@ -681,7 +1069,10 @@ class _AddItemSheetState extends State<_AddItemSheet> {
   /// Le client saisi derrière la feuille doit rafraîchir l'encart et le prix.
   void _onClientChanged() {
     if (!mounted) return;
-    setState(_syncPriceFromLastSale);
+    setState(() {
+      _rememberPrice = false;
+      _syncSuggestedPrice();
+    });
   }
 
   void _openProductGrid() {
@@ -698,7 +1089,8 @@ class _AddItemSheetState extends State<_AddItemSheet> {
             if (!isSameProduct) {
               // Nouveau produit : le pré-remplissage redevient autorisé.
               _priceTouched = false;
-              _syncPriceFromLastSale();
+              _rememberPrice = false;
+              _syncSuggestedPrice();
             }
           });
         },
@@ -706,7 +1098,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
     );
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final quantity = int.tryParse(_quantityController.text.trim());
     final rawPrice = int.tryParse(_priceController.text.trim());
     // Prix vide ou nul : 1 FCFA par défaut (choix utilisateur), modifiable
@@ -727,8 +1119,15 @@ class _AddItemSheetState extends State<_AddItemSheet> {
     // Quantité invalide : la feuille reste ouverte, l'article n'est pas ajouté.
     if (_quantityError != null) return;
 
+    final productName = _selectedProduct!.name;
+    final client = _resolvedClientName;
+    if (_rememberPrice && client != null) {
+      await ClientService.instance.setSpecialPrice(client, productName, price);
+      if (!mounted) return;
+    }
+
     final item = InvoiceItem(
-      name: _selectedProduct!.name,
+      name: productName,
       quantity: quantity!,
       unitPrice: price,
     );
@@ -740,7 +1139,14 @@ class _AddItemSheetState extends State<_AddItemSheet> {
     final colors = AppColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final selectedProduct = _selectedProduct;
-    final sale = _lastSale;
+    final suggestion = _suggestion;
+    final resolvedClient = _resolvedClientName;
+    final enteredPrice = int.tryParse(_priceController.text.trim());
+    final canRemember = resolvedClient != null &&
+        selectedProduct != null &&
+        enteredPrice != null &&
+        enteredPrice > 0 &&
+        enteredPrice != suggestion.price;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -840,6 +1246,7 @@ class _AddItemSheetState extends State<_AddItemSheet> {
               onChanged: (_) {
                 // Saisie manuelle : le pré-remplissage ne doit plus écraser.
                 _priceTouched = true;
+                setState(() {});
               },
               decoration: const InputDecoration(
                 labelText: 'Prix unitaire (FCFA)',
@@ -848,18 +1255,34 @@ class _AddItemSheetState extends State<_AddItemSheet> {
               ),
             ),
             LastPriceHint(
-              lastPrice: sale?.price,
-              lastDate: sale?.date,
-              clientName: widget.clientController.text,
-              onUsePrice: sale == null
+              lastPrice: suggestion.price,
+              lastDate: suggestion.date,
+              sourceLabel: suggestion.source,
+              clientName: resolvedClient ?? widget.clientController.text,
+              onUsePrice: suggestion.price == null
                   ? null
                   : () {
                       setState(() {
-                        _priceController.text = sale.price.toString();
+                        _priceController.text =
+                            suggestion.price.toString();
                         _priceTouched = true;
                       });
                     },
             ),
+            if (canRemember)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _rememberPrice,
+                onChanged: (value) =>
+                    setState(() => _rememberPrice = value ?? false),
+                title: Text(
+                  'Mémoriser ce prix pour $resolvedClient',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.textBody,
+                  ),
+                ),
+              ),
             const SizedBox(height: AppSpacing.lg),
             FilledButton.icon(
               onPressed: _submit,

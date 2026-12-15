@@ -9,6 +9,7 @@ import '../services/product_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../utils/formatters.dart';
 import 'product_form_dialog.dart';
 import 'ui/empty_state.dart';
 import 'ui/sheet_handle.dart';
@@ -251,15 +252,32 @@ class _ProductCard extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.sm),
-                child: Text(
-                  product.name,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.textStrong,
-                        fontWeight: FontWeight.w600,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      product.name,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.textStrong,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    if (product.defaultPrice != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        formatCurrency(product.defaultPrice!),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: colors.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
                       ),
+                    ],
+                  ],
                 ),
               ),
             ],

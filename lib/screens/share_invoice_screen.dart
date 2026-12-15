@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 
 import '../models/document_settings.dart';
 import '../models/invoice.dart';
+import '../services/client_service.dart';
+import '../services/contact_launcher.dart';
 import '../services/demo_service.dart';
 import '../services/document_settings_service.dart';
 import '../services/invoice_image_service.dart';
@@ -28,6 +30,7 @@ class ShareInvoiceScreen extends StatefulWidget {
     this.imageService,
     this.demoService,
     this.settingsLoader,
+    this.contactLauncher,
   });
 
   final Invoice invoice;
@@ -35,6 +38,7 @@ class ShareInvoiceScreen extends StatefulWidget {
   final InvoiceImageRenderer? imageService;
   final DemoService? demoService;
   final Future<DocumentSettings> Function()? settingsLoader;
+  final ContactLauncher? contactLauncher;
 
   @override
   State<ShareInvoiceScreen> createState() => _ShareInvoiceScreenState();
@@ -60,6 +64,9 @@ class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
   bool _sharing = false;
   String? _error;
   bool _forcedA4 = false;
+  late final ContactLauncher _launcher =
+      widget.contactLauncher ?? ContactLauncher();
+  String? _clientPhone;
 
   /// Jeton de génération : une réponse tardive n'écrase jamais l'aperçu
   /// d'un réglage plus récent.
@@ -80,7 +87,18 @@ class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
       setState(() {
         _settings = settings;
         _template = settings.template;
+        _clientPhone = _resolveClientPhone();
       });
+      // Ne bloque jamais l'aperçu si les fiches ne sont pas encore chargées.
+      if (!ClientService.instance.isLoaded) {
+        ClientService.instance.load().then((_) {
+          if (!mounted) return;
+          final phone = _resolveClientPhone();
+          if (phone != _clientPhone) setState(() => _clientPhone = phone);
+        }).catchError((Object error) {
+          debugPrint('ShareInvoiceScreen : fiches indisponibles ($error)');
+        });
+      }
       await _generatePreview();
     } catch (error) {
       if (!mounted) return;
@@ -177,6 +195,46 @@ class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
     }
   }
 
+  String? _resolveClientPhone() {
+    if (!ClientService.instance.isLoaded) return null;
+    final phone = ClientService.instance
+        .findByName(widget.invoice.clientName)
+        ?.phone
+        ?.trim();
+    return (phone == null || phone.isEmpty) ? null : phone;
+  }
+
+  String get _shortRef => widget.invoice.id.length >= 6
+      ? widget.invoice.id.substring(widget.invoice.id.length - 6)
+      : widget.invoice.id;
+
+  Future<void> _writeWhatsApp() async {
+    final phone = _clientPhone;
+    if (phone == null || phone.isEmpty) {
+      AppSnack.info(
+        context,
+        'Aucun téléphone enregistré pour ce client',
+      );
+      return;
+    }
+    final montant =
+        widget.invoice.payableTotal.toString().replaceAllMapped(
+              RegExp(r'\B(?=(\d{3})+(?!\d))'),
+              (match) => ' ',
+            );
+    final message =
+        'Bonjour ${widget.invoice.clientName.trim()}, voici votre facture '
+        'n°$_shortRef de $montant FCFA. Merci !';
+    final ok = await _launcher.openWhatsApp(phone, message);
+    if (!mounted) return;
+    if (!ok) {
+      AppSnack.error(
+        context,
+        'Impossible d’ouvrir WhatsApp. Vérifiez le numéro du client.',
+      );
+    }
+  }
+
   void _openReceipt() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -198,6 +256,44 @@ class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
+          if (widget.invoice.items.any((item) => item.isProvisional)) ...[
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: colors.warning.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(
+                  color: colors.warning.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 20,
+                    color: colors.warning,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      '${widget.invoice.items.where((item) => item.isProvisional).length} prix à confirmer'
+                      ' dans cette facture.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.textStrong,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.maybePop(context),
+                    child: const Text('Modifier'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           const SectionHeader(
             title: 'Aperçu',
             subtitle: 'Le document tel qu’il sera partagé.',
@@ -245,7 +341,25 @@ class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
                     ),
                   )
                 : const Icon(Icons.ios_share, size: 20),
-            label: Text(_sharing ? 'Partage en cours…' : 'Partager'),
+            label: Text(
+              _sharing ? 'Partage en cours…' : 'Partager le fichier',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          OutlinedButton.icon(
+            onPressed: _writeWhatsApp,
+            icon: const Icon(Icons.chat_outlined, size: 20),
+            label: const Text('Écrire au client sur WhatsApp'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'WhatsApp n’accepte pas l’envoi automatique d’un fichier à un '
+            'numéro précis : le message est prérempli, puis joignez le fichier '
+            'partagé dans la conversation.',
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: colors.textMuted),
           ),
           const SizedBox(height: AppSpacing.md),
           OutlinedButton.icon(

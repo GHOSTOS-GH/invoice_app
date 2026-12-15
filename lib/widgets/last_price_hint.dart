@@ -20,6 +20,10 @@ class LastPriceHint extends StatelessWidget {
   /// connue).
   final DateTime? lastDate;
 
+  /// Origine du prix suggéré (« Prix spécial », « Prix par défaut », ou
+  /// « Dernier prix, le 12/10/2026 »).
+  final String? sourceLabel;
+
   /// Applique le dernier prix au champ de saisie (bouton « Utiliser ce prix »).
   final VoidCallback? onUsePrice;
 
@@ -28,6 +32,7 @@ class LastPriceHint extends StatelessWidget {
     this.lastPrice,
     this.clientName,
     this.lastDate,
+    this.sourceLabel,
     this.onUsePrice,
   });
 
@@ -39,10 +44,25 @@ class LastPriceHint extends StatelessWidget {
     final colors = AppColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final client = (clientName ?? '').trim();
+    final source = sourceLabel?.trim();
+    final isSpecial = source != null && source.startsWith('Prix spécial');
+    final isDefault = source != null && source.startsWith('Prix par défaut');
+    final String head;
+    if (isSpecial) {
+      head = 'Prix spécial';
+    } else if (isDefault) {
+      head = 'Prix par défaut';
+    } else {
+      head = 'Dernier prix';
+    }
     final label = client.isEmpty
-        ? 'Dernier prix connu : ${formatCurrency(price)}'
-        : 'Dernier prix pour $client : ${formatCurrency(price)}';
+        ? '$head connu : ${formatCurrency(price)}'
+        : (isSpecial || isDefault)
+            ? '$head pour $client : ${formatCurrency(price)}'
+            : 'Dernier prix pour $client : ${formatCurrency(price)}';
     final date = lastDate;
+    final subtitle =
+        source ?? (date == null ? null : 'le ${DateFormat('dd/MM/yyyy', 'fr_FR').format(date)}');
 
     return Container(
       margin: const EdgeInsets.only(top: AppSpacing.md),
@@ -70,9 +90,9 @@ class LastPriceHint extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (date != null)
+                if (subtitle != null)
                   Text(
-                    'le ${DateFormat('dd/MM/yyyy', 'fr_FR').format(date)}',
+                    subtitle,
                     style: textTheme.bodySmall?.copyWith(
                       color: colors.info,
                     ),

@@ -138,7 +138,7 @@ void main() {
       const defaults = DocumentSettings();
       expect(defaults.imageQuality, DocumentImageQuality.high);
       expect(defaults.jpgQuality, 92);
-      expect(DocumentSettings.currentVersion, 2);
+      expect(DocumentSettings.currentVersion, 3);
     });
 
     test('migration v1 : les anciens défauts (standard / 85) passent à v2', () {

@@ -67,7 +67,10 @@ void main() {
 
     await tester.tap(find.byTooltip('Ajouter un produit'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Riz parfumé');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nom du produit'),
+      'Riz parfumé',
+    );
     expect(find.text('Catégorie'), findsNothing);
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
@@ -79,7 +82,10 @@ void main() {
 
     await tester.tap(find.text('Riz parfumé'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Riz local');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nom du produit'),
+      'Riz local',
+    );
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
 

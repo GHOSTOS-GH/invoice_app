@@ -10,6 +10,12 @@ class Constants {
   // Clés du module document de facture (PDF & images)
   static const String documentSettingsKey = 'document_settings';
 
+  // Nouvelles clés (modernisation) — jamais renommer ni supprimer l'existant
+  static const String paymentSettingsKey = 'payment_settings';
+  static const String clientsKey = 'clients';
+  static const String themeAccentKey = 'theme_accent';
+  static const String themeDarkVariantKey = 'theme_dark_variant';
+
   // Clés du module reçu thermique (ESC/POS)
   static const String receiptSettingsKey = 'receipt_settings';
   static const String defaultPrinterMacKey = 'default_printer_mac';

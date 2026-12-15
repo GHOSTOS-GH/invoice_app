@@ -13,12 +13,15 @@ import '../theme/app_spacing.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/ui/app_card.dart';
 import '../widgets/ui/section_header.dart';
+import 'clients_screen.dart';
+import 'debts_screen.dart';
 import 'settings/appearance_page.dart';
 import 'settings/backup_page.dart';
 import 'settings/document_page.dart';
 import 'settings/help_contact_page.dart';
 import 'settings/license_page.dart';
 import 'settings/name_history_page.dart';
+import 'settings/payments_page.dart';
 import 'settings/products_page.dart';
 import 'settings/receipt_page.dart';
 import 'settings/security_page.dart';
@@ -103,6 +106,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _SettingsTile(
         icon: Icons.person_outline,
         title: 'Clients',
+        subtitle: 'Fiches, téléphones et prix spéciaux · '
+            '$_clientCount nom(s) mémorisé(s)',
+        onTap: () => _open(const ClientsScreen()),
+      ),
+      _SettingsTile(
+        icon: Icons.people_outline,
+        title: 'Historique des clients',
         subtitle: '$_clientCount nom(s) mémorisé(s) pour l\'autocomplétion',
         onTap: () => _open(
           const NameHistoryPage(kind: NameHistoryKind.clients),
@@ -125,6 +135,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
 
     final billing = <Widget>[
+      _SettingsTile(
+        icon: Icons.payments_outlined,
+        title: 'Paiements',
+        subtitle: 'Suivi, moyens de paiement et modèle de rappel',
+        onTap: () => _open(const PaymentsSettingsPage()),
+      ),
       _SettingsTile(
         icon: Icons.picture_as_pdf_outlined,
         title: 'Facture (PDF & images)',
@@ -175,6 +191,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
+          _SettingsTile(
+            icon: Icons.account_balance_wallet_outlined,
+            title: 'Dettes clients',
+            subtitle: 'Soldes à encaisser, ancienneté et rappels',
+            onTap: () => _open(const DebtsScreen()),
+          ),
+          const SizedBox(height: AppSpacing.lg),
           _buildGroup(
             title: 'Catalogue',
             icon: Icons.inventory_2_outlined,
