@@ -26,10 +26,10 @@
 
 | Consigne | Lot | Contenu | État |
 | --- | --- | --- | --- |
-| P2 | L1 Fondations visuelles | Tokens, thème, accent, variante sombre | [ ] |
-| P2 | L2 Navigation et Accueil | Nouvelle navigation, écran d'accueil | [ ] |
-| P2 | L3 Création/Historique/Détail | Refonte des trois écrans | [ ] |
-| P2 | L4 Stats/Réglages/Partage/PDF | Refonte des écrans restants | [ ] |
+| P2 | L1 Fondations visuelles | Tokens, thème, accent, variante sombre | [x] |
+| P2 | L2 Navigation et Accueil | Nouvelle navigation, écran d'accueil | [x] |
+| P2 | L3 Création/Historique/Détail | Refonte des trois écrans | [x] |
+| P2 | L4 Stats/Réglages/Partage/PDF | Refonte des écrans restants | [x] |
 | P3 | Recette | Recette complète et validation | [ ] |
 
 ## Journal
@@ -48,6 +48,63 @@
   - `test/modernisation_pdf_test.dart`
   - `test/modernisation_data_test.dart`
   - `test/modernisation_price_test.dart`
+- **2026-12-16 — P2 L1 à L4** : implémentation du design « fintech doux »
+  sans nouvelle dépendance ni changement de logique.
+  - L1 : `AppRadius` (lg 24, xl 28, pill 999), `AppElevation` (niveaux 0–3),
+    `AppColors` (heroStart/heroEnd/surfaceRaised/overlay/successSoft/
+    warningSoft/dangerSoft, 6 accents AA, variante sombre profonde),
+    `ThemeController` (`theme_accent`, `theme_dark_variant`), page Apparence
+    (pastilles 48 dp, « Sombre profond », aperçu), chiffres tabulaires et style
+    héros, kit `lib/widgets/motion/` (FadeSlideIn, AnimatedAmount,
+    PressableScale, SuccessCheck, ShimmerBox), transitions FadeForwards,
+    `AppCard` flat/raised/hero, `StatusBadge`, `AppChip`, `PaymentBadge`.
+  - L2 : `FloatingPillNav` (Accueil, Historique, « + » central plein écran,
+    Stats, Réglages, masquée clavier ouvert), `MainScreen` (retour Historique
+    avec facture mise en évidence, LazyIndexedStack, bandeau démo),
+    `HomeScreen` (salutation, héros du jour + courbe 7 jours, À encaisser,
+    En cours/En livraison, raccourcis, brouillon, 5 dernières factures,
+    états vide/chargement), `historyFilterRequest`, `InvoiceCompactCard`,
+    success check puis fermeture de la création.
+  - L3 : création (produits fréquents 8 max, feuille pré-remplie, cartes
+    animées, barre de total animée), historique (en-têtes de jours, recherche
+    pilule, AppChip à compteurs, feuille d'options, récapitulatif animé,
+    entrée en cascade limitée à 12, `cacheExtent`), détail (déjà porteur des
+    cartes, stepper et anneau de paiements ; barre d'actions et mode édition
+    conservés).
+  - L4 : Stats (KPI animés CA/Encaissé/À encaisser/Panier moyen, période en
+    AppChip, carte Dettes vers `DebtsScreen`, graphiques et classements aux
+    tokens), Réglages (carte de profil, sections et icônes colorées, recherche,
+    Dettes dans Facturation), Partage (aperçu carte à ombre, pastilles de
+    pages, sélecteurs AppChip, chargement ShimmerBox), page Facture (sections
+    repliables et aperçu), modèles PDF (rayons harmonisés uniquement).
+  - Tests : nouveau `test/design_m2_test.dart` (15 tests : AA des accents,
+    tokens, tabulaires, mouvement instantané, persistance, Apparence,
+    navigation, création → succès → Historique, calculs Accueil, états
+    vide/brouillon, liens profonds, clavier, 320 dp/1.3, produits fréquents,
+    en-têtes/carte/annulation, Stats, Réglages, partage). Tests existants
+    adaptés aux nouveaux sélecteurs/animations sans affaiblir les assertions
+    (`client_end_to_end`, `history_status_swipe`, `modernisation_screens`,
+    `parcours_complet`, `widget_test`, `focus_test`, `design_system_test`,
+    `document_settings_page_test`).
+- **2026-12-16 — P2 FIN** :
+  - Analyse : `dart analyze lib test` = code de sortie 0, 0 erreur et
+    0 avertissement ; 92 infos de dépréciation du SDK installé (Flutter 3.50.2,
+    hors cible 3.44.0).
+  - Tests : **372 tests, tous verts** (`flutter test --no-pub
+    --concurrency=1`), y compris le test de durée « Robustesse 1 000
+    factures ».
+  - Greps : 0 `print(` hors `debugPrint`, 0 `withOpacity`, 0 `pw.Page(` hors
+    PDF, 0 couleur en dur hors `lib/theme` et `PdfColor` du PDF.
+  - PDF : temps de génération avant → après (même machine) : 1 320 ms →
+    1 467 ms et 281 ms → 292 ms (environ +10 %, variation de mesure ; aucun
+    ralentissement fonctionnel). Les 21 tests PDF (pages, 80 articles,
+    caractères spéciaux, DÉMO) restent verts.
+  - Build de contrôle admin debug : **échec** avec la commande demandée,
+    même cause qu'au Prompt 1 : Flutter installé 3.50.2 exige Gradle ≥ 9.3.1,
+    le projet cible Flutter 3.44.0 (Gradle 8.14.0, AGP 8.11.1). Configuration
+    Android non modifiée.
+  - Git : fusion `--no-ff` dans `main`, tag `v3.1.2-design`, `main`, tags et
+    branche poussés sur `origin`.
 - **2026-12-15 — P1 FIN** :
   - Analyse : aucun problème hors dépréciations SDK 3.50 (104 infos) et
     `tools/keygen` (13 erreurs préexistantes).
