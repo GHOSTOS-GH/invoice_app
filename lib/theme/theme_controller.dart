@@ -1,17 +1,27 @@
 // lib/theme/theme_controller.dart
-// Choix du thème (Système / Clair / Sombre) persisté dans SharedPreferences
-// sous la clé « theme_mode ».
+// Choix du thème (Système / Clair / Sombre), de l'accent et de la variante
+// sombre. Clés persistées : theme_mode, theme_accent, theme_dark_variant.
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app_colors.dart';
 
 class ThemeController extends ValueNotifier<ThemeMode> {
   ThemeController._() : super(ThemeMode.system);
 
   static final ThemeController instance = ThemeController._();
 
-  /// Clé de persistance : ne jamais la renommer.
+  /// Clés de persistance : ne jamais les renommer.
   static const String storageKey = 'theme_mode';
+  static const String accentKey = 'theme_accent';
+  static const String darkVariantKey = 'theme_dark_variant';
+
+  Accent _accent = Accent.blue;
+  DarkVariant _darkVariant = DarkVariant.normal;
+
+  Accent get accent => _accent;
+  DarkVariant get darkVariant => _darkVariant;
 
   static const Map<ThemeMode, String> _values = {
     ThemeMode.system: 'system',
@@ -19,7 +29,7 @@ class ThemeController extends ValueNotifier<ThemeMode> {
     ThemeMode.dark: 'dark',
   };
 
-  /// Charge le choix enregistré ; « Système » par défaut.
+  /// Charge les choix enregistrés ; Système / Bleu / normal par défaut.
   Future<ThemeMode> load() async {
     final prefs = await SharedPreferences.getInstance();
     final stored = prefs.getString(storageKey);
@@ -29,7 +39,10 @@ class ThemeController extends ValueNotifier<ThemeMode> {
           orElse: () => const MapEntry(ThemeMode.system, 'system'),
         )
         .key;
+    _accent = Accent.fromStorage(prefs.getString(accentKey));
+    _darkVariant = DarkVariant.fromStorage(prefs.getString(darkVariantKey));
     value = mode;
+    notifyListeners();
     return mode;
   }
 
@@ -38,6 +51,22 @@ class ThemeController extends ValueNotifier<ThemeMode> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(storageKey, _values[mode] ?? 'system');
     value = mode;
+  }
+
+  /// Enregistre puis applique l'accent choisi.
+  Future<void> setAccent(Accent accent) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(accentKey, accent.storageValue);
+    _accent = accent;
+    notifyListeners();
+  }
+
+  /// Enregistre puis applique la variante sombre.
+  Future<void> setDarkVariant(DarkVariant variant) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(darkVariantKey, variant.storageValue);
+    _darkVariant = variant;
+    notifyListeners();
   }
 
   /// Libellé français du mode.

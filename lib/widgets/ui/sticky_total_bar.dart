@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
-import 'amount_text.dart';
+import '../../theme/app_typography.dart';
+import '../motion/motion.dart';
 
 /// Barre fixe de bas d'écran : total à payer, nombre d'articles et action
 /// principale en pleine largeur.
@@ -73,10 +74,16 @@ class StickyTotalBar extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        AmountText(
-                          total,
-                          size: AmountSize.large,
-                          color: colors.primary,
+                        AnimatedAmount(
+                          amount: total,
+                          size: AmountVisualSize.large,
+                          style: AppTypography.withTabular(
+                            textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                              color: colors.primary,
+                            ),
+                          ),
                         ),
                       ],
                     ),

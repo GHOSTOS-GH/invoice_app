@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:invoice_app/main.dart' show InvoiceApp;
+import 'package:invoice_app/widgets/floating_pill_nav.dart';
 import 'package:invoice_app/models/document_settings.dart';
 import 'package:invoice_app/models/invoice.dart';
 import 'package:invoice_app/screens/history_screen.dart';
@@ -143,9 +144,17 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(1), '0000');
     await tester.tap(find.text('Se connecter'));
     await _pumpFrames(tester);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(FloatingPillNav), findsOneWidget);
 
     // ---------- Création de la facture (3 articles) ----------
+    await tester.tap(
+      find.descendant(
+        of: find.byType(FloatingPillNav),
+        matching: find.byTooltip('Nouvelle facture'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.enterText(
       find.widgetWithText(TextField, 'Nom du client (optionnel)'),
       'Client Parcours',
@@ -162,8 +171,11 @@ void main() {
     expect(find.text(formatCurrency(7500)), findsWidgets);
 
     await tester.tap(find.text('Finaliser'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Facture enregistrée'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 900));
     await tester.pumpAndSettle();
-    expect(find.text('Facture enregistrée avec succès !'), findsOneWidget);
 
     // ---------- Historique ----------
     await _pumpFrames(tester);

@@ -5,10 +5,13 @@
 import 'package:flutter/material.dart';
 
 import '../config/edition.dart';
+import '../models/document_settings.dart';
 import '../services/history_service.dart';
+import '../services/document_settings_service.dart';
 import '../services/invoice_repository.dart';
 import '../services/product_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/ui/app_card.dart';
@@ -57,6 +60,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _productHistoryCount = 0;
   int _productCount = 0;
   int _invoiceCount = 0;
+  String _query = '';
 
   @override
   void initState() {
@@ -98,9 +102,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _load();
   }
 
+  bool _matches(_SettingsTile tile) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return tile.title.toLowerCase().contains(q) ||
+        tile.subtitle.toLowerCase().contains(q);
+  }
+
+  List<Widget> _filterTiles(List<Widget> tiles) =>
+      tiles.whereType<_SettingsTile>().where(_matches).toList();
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final docSettings = DocumentSettingsService.settingsNotifier.value;
 
     final catalog = <Widget>[
       _SettingsTile(
@@ -136,16 +151,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final billing = <Widget>[
       _SettingsTile(
+        icon: Icons.picture_as_pdf_outlined,
+        title: 'Facture (PDF & images)',
+        subtitle: 'Entreprise, éléments affichés, modèle, QR et images',
+        onTap: () => _open(const DocumentSettingsPage()),
+      ),
+      _SettingsTile(
         icon: Icons.payments_outlined,
         title: 'Paiements',
         subtitle: 'Suivi, moyens de paiement et modèle de rappel',
         onTap: () => _open(const PaymentsSettingsPage()),
       ),
       _SettingsTile(
-        icon: Icons.picture_as_pdf_outlined,
-        title: 'Facture (PDF & images)',
-        subtitle: 'Entreprise, éléments affichés, modèle, QR et images',
-        onTap: () => _open(const DocumentSettingsPage()),
+        icon: Icons.account_balance_wallet_outlined,
+        title: 'Dettes clients',
+        subtitle: 'Soldes à encaisser, ancienneté et rappels',
+        onTap: () => _open(const DebtsScreen()),
       ),
     ];
 
@@ -191,41 +212,135 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
-          _SettingsTile(
-            icon: Icons.account_balance_wallet_outlined,
-            title: 'Dettes clients',
-            subtitle: 'Soldes à encaisser, ancienneté et rappels',
-            onTap: () => _open(const DebtsScreen()),
+          AppCard(
+            variant: AppCardVariant.raised,
+            onTap: () => _open(const DocumentSettingsPage()),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: colors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Image.asset(
+                    DocumentSettings.defaultLogoAsset,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Icon(
+                      Icons.storefront_outlined,
+                      color: colors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        docSettings.businessName.trim().isEmpty
+                            ? 'Mon entreprise'
+                            : docSettings.businessName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              color: colors.textStrong,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        docSettings.businessPhone.trim().isEmpty
+                            ? 'Touchez pour compléter vos informations'
+                            : docSettings.businessPhone,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.textMuted,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: colors.textMuted),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            onChanged: (value) => setState(() => _query = value),
+            textInputAction: TextInputAction.search,
+            decoration: const InputDecoration(
+              hintText: 'Rechercher dans les réglages',
+              prefixIcon: Icon(Icons.search, size: 20),
+            ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          _buildGroup(
-            title: 'Catalogue',
-            icon: Icons.inventory_2_outlined,
-            tiles: catalog,
+          if (_filterTiles(catalog).isNotEmpty) ...[
+            _buildGroup(
+              title: 'Catalogue',
+              icon: Icons.inventory_2_outlined,
+              tiles: _filterTiles(catalog),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          if (_filterTiles(billing).isNotEmpty) ...[
+            _buildGroup(
+              title: 'Facturation',
+              icon: Icons.receipt_long_outlined,
+              tiles: _filterTiles(billing),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          if (_filterTiles(printing).isNotEmpty) ...[
+            _buildGroup(
+              title: 'Impression',
+              icon: Icons.print_outlined,
+              tiles: _filterTiles(printing),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          if (_filterTiles(data).isNotEmpty) ...[
+            _buildGroup(
+              title: 'Données',
+              icon: Icons.storage_outlined,
+              tiles: _filterTiles(data),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          if (_filterTiles(_applicationTiles(colors)).isNotEmpty) ...[
+            _buildGroup(
+              title: 'Application',
+              icon: Icons.tune,
+              tiles: _filterTiles(_applicationTiles(colors)),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          if (widget.edition.isClient && _filterTiles(clientAccount).isNotEmpty)
+            _buildGroup(
+              title: 'Compte client',
+              icon: Icons.verified_user_outlined,
+              tiles: _filterTiles(clientAccount),
+            ),
+          const SizedBox(height: AppSpacing.xl),
+          Center(
+            child: Text(
+              'Montants en FCFA · Stockage local',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: colors.textMuted),
+            ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          _buildGroup(
-            title: 'Facturation',
-            icon: Icons.receipt_long_outlined,
-            tiles: billing,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _buildGroup(
-            title: 'Impression',
-            icon: Icons.print_outlined,
-            tiles: printing,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _buildGroup(
-            title: 'Données',
-            icon: Icons.storage_outlined,
-            tiles: data,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _buildGroup(
-            title: 'Application',
-            icon: Icons.tune,
-            tiles: [
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _applicationTiles(AppColors colors) => [
               _SettingsTile(
                 icon: Icons.palette_outlined,
                 title: 'Apparence',
@@ -262,31 +377,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Découvrez les principales fonctionnalités',
                 onTap: () => _open(const TutorialScreen()),
               ),
-            ],
-          ),
-          if (widget.edition.isClient) ...[
-            const SizedBox(height: AppSpacing.lg),
-            _buildGroup(
-              title: 'Compte client',
-              icon: Icons.verified_user_outlined,
-              tiles: clientAccount,
-            ),
-          ],
-          const SizedBox(height: AppSpacing.xl),
-          Center(
-            child: Text(
-              'Montants en FCFA · Stockage local',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: colors.textMuted),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-      ),
-    );
-  }
+            ];
 
   Widget _buildGroup({
     required String title,
@@ -336,7 +427,6 @@ class _SettingsTile extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final foreground = colors.textStrong;
     final secondary = colors.textMuted;
-
     return InkWell(
       onTap: onTap,
       child: Padding(

@@ -10,9 +10,29 @@ import 'app_spacing.dart';
 import 'app_typography.dart';
 
 abstract final class AppTheme {
-  static ThemeData get light => _build(Brightness.light, AppColors.light);
+  static ThemeData get light => lightFor(Accent.blue);
 
-  static ThemeData get dark => _build(Brightness.dark, AppColors.dark);
+  static ThemeData get dark => darkFor(Accent.blue);
+
+  static ThemeData lightFor(Accent accent) =>
+      _build(Brightness.light, AppColors.lightFor(accent));
+
+  static ThemeData darkFor(
+    Accent accent, {
+    DarkVariant variant = DarkVariant.normal,
+  }) =>
+      _build(Brightness.dark, AppColors.darkFor(accent, variant: variant));
+
+  static PageTransitionsTheme get _transitions => const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
+        },
+      );
 
   static ThemeData _build(Brightness brightness, AppColors colors) {
     final base = ColorScheme.fromSeed(
@@ -40,6 +60,7 @@ abstract final class AppTheme {
       textTheme: textTheme,
       scaffoldBackgroundColor: colors.canvas,
       splashFactory: InkSparkle.splashFactory,
+      pageTransitionsTheme: _transitions,
       extensions: <ThemeExtension<dynamic>>[colors],
       appBarTheme: AppBarTheme(
         centerTitle: false,

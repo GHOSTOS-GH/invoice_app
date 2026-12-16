@@ -401,6 +401,8 @@ void main() {
         find.text('Écrire au client sur WhatsApp'),
         200,
       );
+      await tester.ensureVisible(find.text('Écrire au client sur WhatsApp'));
+      await _settle(tester);
       await tester.runAsync(() async {
         await tester.tap(find.text('Écrire au client sur WhatsApp'));
         await Future<void>.delayed(const Duration(milliseconds: 50));

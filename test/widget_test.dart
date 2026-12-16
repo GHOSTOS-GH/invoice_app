@@ -7,6 +7,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:invoice_app/main.dart';
+import 'package:invoice_app/widgets/floating_pill_nav.dart';
 
 void main() {
   testWidgets('InvoiceApp loads, login and navigation work', (WidgetTester tester) async {
@@ -27,7 +28,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     // La barre de navigation est visible
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(FloatingPillNav), findsOneWidget);
 
     // Onglet Stats (état vide car aucune facture)
     await tester.tap(find.text('Stats'));
@@ -42,14 +43,16 @@ void main() {
     expect(find.text('Historique'), findsWidgets);
 
     // Onglet Paramètres
-    await tester.tap(find.text('Paramètres'));
+    await tester.tap(find.text('Réglages'));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('Paramètres'), findsWidgets);
 
-    // Onglet Facture (accueil)
-    await tester.tap(find.text('Facture'));
-    await tester.pump(const Duration(milliseconds: 200));
+    // Bouton central « + » : ouvre la création en plein écran
+    await tester.tap(find.byTooltip('Nouvelle facture'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Nouvelle Facture'), findsOneWidget);
+    expect(find.byTooltip('Fermer'), findsOneWidget);
   });
 }

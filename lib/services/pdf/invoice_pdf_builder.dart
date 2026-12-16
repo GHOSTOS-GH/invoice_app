@@ -430,11 +430,11 @@ class _InvoiceLayout {
     final decorated = switch (_template) {
       DocumentTemplate.modern => pw.BoxDecoration(
           color: palette.accentSoft,
-          borderRadius: pw.BorderRadius.circular(10),
+          borderRadius: pw.BorderRadius.circular(12),
         ),
       DocumentTemplate.classic => pw.BoxDecoration(
           border: pw.Border.all(color: palette.border, width: 0.6),
-          borderRadius: pw.BorderRadius.circular(6),
+          borderRadius: pw.BorderRadius.circular(8),
         ),
       DocumentTemplate.minimal => null,
     };
@@ -526,7 +526,7 @@ class _InvoiceLayout {
       DocumentTemplate.modern => pw.BoxDecoration(
           color: palette.accent,
           borderRadius: const pw.BorderRadius.vertical(
-            top: pw.Radius.circular(5),
+            top: pw.Radius.circular(8),
           ),
         ),
       DocumentTemplate.classic =>
@@ -681,7 +681,7 @@ class _InvoiceLayout {
           borderRadius: _template == DocumentTemplate.minimal
               ? null
               : pw.BorderRadius.circular(
-                  _template == DocumentTemplate.modern ? 10 : 4,
+                  _template == DocumentTemplate.modern ? 12 : 6,
                 ),
           border: _template == DocumentTemplate.minimal
               ? pw.Border(

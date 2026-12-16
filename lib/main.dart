@@ -10,6 +10,7 @@ import 'screens/activation_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/new_invoice_screen.dart';
+import 'screens/home_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/stats_screen.dart';
 import 'screens/settings_screen.dart';
@@ -22,10 +23,13 @@ import 'services/invoice_repository.dart';
 import 'services/license_service.dart';
 import 'services/payment_settings_service.dart';
 import 'services/product_image_store.dart';
+import 'theme/app_colors.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
 import 'utils/focus_observer.dart';
+import 'state/history_filter_request.dart';
 import 'widgets/demo_banner.dart';
+import 'widgets/floating_pill_nav.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -95,8 +99,11 @@ class _InvoiceAppState extends State<InvoiceApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: AppTheme.lightFor(_themeController.accent),
+      darkTheme: AppTheme.darkFor(
+        _themeController.accent,
+        variant: _themeController.darkVariant,
+      ),
       themeMode: _themeController.value,
       navigatorObservers: [UnfocusNavigatorObserver()],
       home: AuthChecker(
@@ -363,24 +370,68 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
+  final ValueNotifier<int> _homeRefreshTick = ValueNotifier<int>(0);
+  final ValueNotifier<String?> _highlightInvoice = ValueNotifier<String?>(null);
 
-  void _onInvoiceCreated() {
+  @override
+  void dispose() {
+    _homeRefreshTick.dispose();
+    _highlightInvoice.dispose();
+    super.dispose();
+  }
+
+  void _onInvoiceUpdated() {}
+
+  void _selectTab(int index) {
+    // Changer d'onglet ne doit jamais rouvrir le clavier.
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _currentIndex = index);
+  }
+
+  Future<void> _openNewInvoice() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final createdId = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => NewInvoiceScreen(
+          onInvoiceCreated: () {},
+          showSuccessCheck: true,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    _homeRefreshTick.value++;
+    if (createdId != null) {
+      _highlightInvoice.value = createdId;
+      setState(() => _currentIndex = 1);
+    }
+  }
+
+  void _openHistoryFiltered(HistoryFilterRequest request) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    historyFilterRequest.value = request;
     setState(() => _currentIndex = 1);
   }
 
-  // Les écrans écoutent le repository : aucun rafraîchissement manuel.
-  void _onInvoiceUpdated() {}
-
   @override
   Widget build(BuildContext context) {
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final screens = [
-      NewInvoiceScreen(onInvoiceCreated: _onInvoiceCreated),
+      HomeScreen(
+        key: const ValueKey('home'),
+        onNewInvoice: _openNewInvoice,
+        onOpenSettings: () => _selectTab(3),
+        onOpenHistory: _openHistoryFiltered,
+        refreshTick: _homeRefreshTick,
+      ),
       HistoryScreen(
+        key: const ValueKey('history'),
         onInvoiceUpdated: _onInvoiceUpdated,
         demoService: widget.demoService,
+        highlightNotifier: _highlightInvoice,
       ),
-      const StatsScreen(),
+      const StatsScreen(key: ValueKey('stats')),
       SettingsScreen(
+        key: const ValueKey('settings'),
         onDataRestored: _onInvoiceUpdated,
         onLogout: widget.onLogout,
         onPasswordChanged: widget.onPasswordChanged,
@@ -389,6 +440,8 @@ class _MainScreenState extends State<MainScreen> {
     ];
 
     return Scaffold(
+      backgroundColor: AppColors.of(context).canvas,
+      extendBody: true,
       body: widget.isDemo
           ? Column(
               children: [
@@ -406,36 +459,13 @@ class _MainScreenState extends State<MainScreen> {
               ],
             )
           : LazyIndexedStack(index: _currentIndex, children: screens),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) {
-          // Changer d'onglet ne doit jamais rouvrir le clavier.
-          FocusManager.instance.primaryFocus?.unfocus();
-          setState(() => _currentIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.receipt_outlined),
-            selectedIcon: Icon(Icons.receipt),
-            label: 'Facture',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.history_outlined),
-            selectedIcon: Icon(Icons.history),
-            label: 'Historique',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart),
-            label: 'Stats',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Paramètres',
-          ),
-        ],
-      ),
+      bottomNavigationBar: keyboardOpen
+          ? null
+          : FloatingPillNav(
+              selectedIndex: _currentIndex,
+              onDestinationSelected: _selectTab,
+              onNewInvoice: _openNewInvoice,
+            ),
     );
   }
 }

@@ -98,7 +98,7 @@ void main() {
       'Entreprise',
       'Éléments affichés',
       'Style',
-      'Paiement & QR',
+      'Paiements et lettres',
       'Pied de page',
       'Images',
     ]) {

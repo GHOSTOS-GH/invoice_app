@@ -19,6 +19,7 @@ import '../services/pdf_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/motion/motion.dart';
 import '../widgets/ui/ui.dart';
 import 'receipt_preview_screen.dart';
 
@@ -301,9 +302,28 @@ class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
           ),
           const SizedBox(height: AppSpacing.sm),
           AppCard(
+            variant: AppCardVariant.raised,
             padding: const EdgeInsets.all(AppSpacing.sm),
             child: _previewArea(),
           ),
+          if (_preview != null && _preview!.length > 1) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < _preview!.length; i++)
+                  Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: BoxDecoration(
+                      color: i == 0 ? colors.primary : colors.border,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+              ],
+            ),
+          ],
           if (_forcedA4) ...[
             const SizedBox(height: AppSpacing.sm),
             Row(
@@ -386,23 +406,23 @@ class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
     final colors = AppColors.of(context);
 
     if (_loading) {
-      return SizedBox(
-        height: 240,
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'Génération de l’aperçu…',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: colors.textMuted),
-              ),
-            ],
-          ),
+      return Padding(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const ShimmerBox(height: 200, radius: AppRadius.md),
+            const SizedBox(height: AppSpacing.md),
+            const ShimmerBox(width: 140, height: 14, radius: 6),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Génération de l’aperçu…',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: colors.textMuted),
+            ),
+          ],
         ),
       );
     }
@@ -481,17 +501,16 @@ class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
         const SizedBox(height: AppSpacing.sm),
         AppCard(
           padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
+          child: Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
             children: [
               for (final template in DocumentTemplate.values)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: ChoiceTile(
-                    title: template.label,
-                    subtitle: template.description,
-                    selected: _template == template,
-                    onTap: () => _selectTemplate(template),
-                  ),
+                AppChip(
+                  label: template.label,
+                  icon: Icons.article_outlined,
+                  selected: _template == template,
+                  onSelected: (_) => _selectTemplate(template),
                 ),
             ],
           ),
@@ -512,18 +531,16 @@ class _ShareInvoiceScreenState extends State<ShareInvoiceScreen> {
         const SizedBox(height: AppSpacing.sm),
         AppCard(
           padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
+          child: Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
             children: [
               for (final option in _outputOptions)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: ChoiceTile(
-                    title: option.label,
-                    subtitle: option.subtitle,
-                    icon: option.icon,
-                    selected: _output == option.format,
-                    onTap: () => _selectOutput(option.format),
-                  ),
+                AppChip(
+                  label: option.label,
+                  icon: option.icon,
+                  selected: _output == option.format,
+                  onSelected: (_) => _selectOutput(option.format),
                 ),
             ],
           ),

@@ -1,4 +1,6 @@
 // lib/screens/new_invoice_screen.dart
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/invoice.dart';
@@ -9,6 +11,7 @@ import '../services/client_price_index.dart';
 import '../services/client_service.dart';
 import '../services/payment_settings_service.dart';
 import '../services/invoice_repository.dart';
+import '../services/product_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
@@ -17,6 +20,7 @@ import '../utils/text_utils.dart';
 import '../widgets/product_grid_sheet.dart';
 import '../widgets/last_price_hint.dart';
 import '../widgets/payment_status_badge.dart';
+import '../widgets/motion/motion.dart';
 import '../widgets/ui/ui.dart';
 import 'package:intl/intl.dart';
 
@@ -25,10 +29,15 @@ enum _PaymentChoice { unpaid, deposit, full }
 class NewInvoiceScreen extends StatefulWidget {
   final VoidCallback onInvoiceCreated;
   final Invoice? initialInvoice;
+
+  /// Affiche la coche de succès puis ferme l'écran (parcours plein écran).
+  final bool showSuccessCheck;
+
   const NewInvoiceScreen({
     super.key,
     required this.onInvoiceCreated,
     this.initialInvoice,
+    this.showSuccessCheck = false,
   });
 
   @override
@@ -42,6 +51,8 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
   final _historyService = HistoryService();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final List<InvoiceItem> _items = [];
+  List<Product> _frequentProducts = const [];
+  bool _sheetOpen = false;
   bool _isLoading = false;
   final FocusNode _clientFocusNode = FocusNode();
   final TextEditingController _depositController = TextEditingController();
@@ -57,6 +68,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
   @override
   void initState() {
     super.initState();
+    _loadFrequentProducts();
     WidgetsBinding.instance.addObserver(this);
     _clientNameController.addListener(_onClientNameChanged);
     _loadInitialData();
@@ -214,15 +226,81 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
 
   /// Ouvre la feuille « Nouvel article » (bottom sheet) : la liste et le
   /// total suivent dès la validation.
-  void _openAddItemSheet() {
+  Future<void> _loadFrequentProducts() async {
+    final products = await ProductService().loadProducts();
+    final counts = <String, int>{};
+    for (final invoice in InvoiceRepository().invoices) {
+      for (final item in invoice.items) {
+        final key = normalizeKey(item.name);
+        counts[key] = (counts[key] ?? 0) + item.quantity;
+      }
+    }
+    final ranked = products.where((p) => (counts[normalizeKey(p.name)] ?? 0) > 0).toList()
+      ..sort((a, b) =>
+          (counts[normalizeKey(b.name)] ?? 0).compareTo(counts[normalizeKey(a.name)] ?? 0));
+    if (!mounted) return;
+    setState(() => _frequentProducts = ranked.take(8).toList());
+  }
+
+  Widget _buildFrequentProducts() {
+    if (_frequentProducts.isEmpty || _sheetOpen) return const SizedBox.shrink();
+    final colors = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        AppSpacing.xs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.bolt, size: 16, color: colors.primary),
+              const SizedBox(width: 4),
+              Text(
+                'Produits fréquents',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.textBody,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final product in _frequentProducts) ...[
+                  AppChip(
+                    label: product.name,
+                    icon: Icons.add,
+                    onSelected: (_) =>
+                        _openAddItemSheet(initialProduct: product),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openAddItemSheet({Product? initialProduct}) {
     FocusScope.of(context).unfocus();
     final scaffold = _scaffoldKey.currentState;
     if (scaffold == null) return;
 
+    setState(() => _sheetOpen = true);
     late PersistentBottomSheetController controller;
     controller = scaffold.showBottomSheet(
       (sheetContext) => _AddItemSheet(
         clientController: _clientNameController,
+        initialProduct: initialProduct,
         onAdd: (item) {
           controller.close();
           _onItemAdded(item);
@@ -230,6 +308,10 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
         onClose: () => controller.close(),
       ),
     );
+    controller.closed.whenComplete(() {
+      if (!mounted) return;
+      setState(() => _sheetOpen = false);
+    });
   }
 
   void _onItemAdded(InvoiceItem item) {
@@ -431,12 +513,65 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
         _depositMethod = _paymentSettings.defaultMethod;
       });
 
-      AppSnack.success(context, 'Facture enregistrée avec succès !');
-      widget.onInvoiceCreated();
+      if (widget.showSuccessCheck && mounted) {
+        await _showSuccessAndClose(invoice.id);
+      } else {
+        AppSnack.success(context, 'Facture enregistrée avec succès !');
+        widget.onInvoiceCreated();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       AppSnack.error(context, 'Erreur lors de la sauvegarde: $e');
+    }
+  }
+
+  Future<void> _showSuccessAndClose(String invoiceId) async {
+    final colors = AppColors.of(context);
+    unawaited(
+      showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        barrierLabel: 'Facture enregistrée',
+        barrierColor: colors.overlay,
+        transitionDuration: const Duration(milliseconds: 180),
+        pageBuilder: (dialogContext, _, __) => Center(
+          child: Container(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(AppRadius.xl),
+              boxShadow: [
+                BoxShadow(color: colors.shadow, blurRadius: 30),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SuccessCheck(size: 84, color: colors.success),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Facture enregistrée',
+                  style: Theme.of(dialogContext)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(color: colors.textStrong),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).maybePop();
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    if (!mounted) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop(invoiceId);
+    } else {
+      widget.onInvoiceCreated();
     }
   }
 
@@ -491,6 +626,16 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
       key: _scaffoldKey,
       backgroundColor: colors.canvas,
       appBar: AppBar(
+        leading: Navigator.of(context).canPop()
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Fermer',
+                onPressed: () {
+                  _saveDraft();
+                  Navigator.of(context).maybePop();
+                },
+              )
+            : null,
         title: const Text('Nouvelle Facture'),
         actions: [
           IconButton(
@@ -519,6 +664,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
                   ? SingleChildScrollView(
                       child: Column(
                         children: [
+                          _buildFrequentProducts(),
                           _buildEmptyState(),
                           if (_paymentSettings.trackNewInvoices)
                             Padding(
@@ -860,25 +1006,47 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
 
   Widget _buildItemsList() {
     final showPaymentCard = _paymentSettings.trackNewInvoices;
+    final hasFrequent = _frequentProducts.isNotEmpty;
+    final headerCount = hasFrequent ? 1 : 0;
     return ListView.builder(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      itemCount: _items.length + (showPaymentCard ? 1 : 0),
-      itemBuilder: (context, index) {
+      padding: const EdgeInsets.fromLTRB(
+        0,
+        AppSpacing.sm,
+        0,
+        AppSpacing.lg,
+      ),
+      itemCount: headerCount + _items.length + (showPaymentCard ? 1 : 0),
+      itemBuilder: (context, rawIndex) {
+        if (hasFrequent && rawIndex == 0) {
+          return _buildFrequentProducts();
+        }
+        final index = rawIndex - headerCount;
         if (index == _items.length) {
-          return ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: _buildPaymentCard(),
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: _buildPaymentCard(),
+            ),
           );
         }
         final item = _items[index];
         return Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.md),
-          child: Dismissible(
-            key: ValueKey(item.id),
-            direction: DismissDirection.endToStart,
-            background: _buildDismissBackground(),
-            onDismissed: (_) => _removeItem(item),
-            child: _buildItemCard(item, index),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
+          child: FadeSlideIn(
+            index: index < 8 ? index : 8,
+            child: Dismissible(
+              key: ValueKey(item.id),
+              direction: DismissDirection.endToStart,
+              background: _buildDismissBackground(),
+              onDismissed: (_) => _removeItem(item),
+              child: _buildItemCard(item, index),
+            ),
           ),
         );
       },
@@ -979,11 +1147,13 @@ class _AddItemSheet extends StatefulWidget {
   final TextEditingController clientController;
   final ValueChanged<InvoiceItem> onAdd;
   final VoidCallback onClose;
+  final Product? initialProduct;
 
   const _AddItemSheet({
     required this.clientController,
     required this.onAdd,
     required this.onClose,
+    this.initialProduct,
   });
 
   @override
@@ -1002,6 +1172,10 @@ class _AddItemSheetState extends State<_AddItemSheet> {
   void initState() {
     super.initState();
     widget.clientController.addListener(_onClientChanged);
+    if (widget.initialProduct != null) {
+      _selectedProduct = widget.initialProduct;
+      _syncSuggestedPrice();
+    }
   }
 
   @override

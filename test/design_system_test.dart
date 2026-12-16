@@ -119,7 +119,7 @@ void main() {
     test('rayons', () {
       expect(AppRadius.sm, 10);
       expect(AppRadius.md, 14);
-      expect(AppRadius.lg, 20);
+      expect(AppRadius.lg, 24);
     });
   });
 

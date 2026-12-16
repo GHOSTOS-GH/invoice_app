@@ -3,6 +3,7 @@
 
 export 'amount_text.dart';
 export 'app_card.dart';
+export 'app_chip.dart';
 export 'app_sheet.dart';
 export 'app_snack.dart';
 export 'app_text_field.dart';

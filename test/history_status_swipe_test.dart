@@ -145,10 +145,19 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 80));
     }
-
+    // Les cartes compactes sont plus hautes : on part du bas de la liste,
+    // puis on remonte au fil des cas (du plus ancien au plus récent).
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
     for (var index = 0; index < cases.length; index++) {
       final testCase = cases[index];
       final card = find.byKey(Key('swipe_${testCase.id}'));
+      var guard = 0;
+      while (card.evaluate().isEmpty && guard < 8) {
+        await tester.drag(find.byType(ListView), const Offset(0, 150));
+        await tester.pumpAndSettle();
+        guard++;
+      }
       await tester.ensureVisible(card);
       // Laisse le défilement se poser avant de calculer le point de glissement.
       await tester.pumpAndSettle();

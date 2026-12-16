@@ -21,6 +21,8 @@ import 'package:invoice_app/services/license_service.dart';
 import 'package:invoice_app/services/pdf_service.dart';
 import 'package:invoice_app/services/receipt_settings_service.dart';
 import 'package:invoice_app/utils/formatters.dart';
+import 'package:invoice_app/widgets/floating_pill_nav.dart';
+import 'package:invoice_app/widgets/product_grid_sheet.dart';
 
 const String _productsJson = '''
 [
@@ -106,7 +108,7 @@ void main() {
       await _completeOnboarding(tester, passwordEnabled: true);
       expect(find.text('Connexion'), findsOneWidget);
       await _login(tester);
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(FloatingPillNav), findsOneWidget);
 
       await _createThreeItemInvoice(tester);
       expect(find.text('Client Recette A'), findsOneWidget);
@@ -119,7 +121,7 @@ void main() {
       addTearDown(restartedScenario.demoService.dispose);
       await tester.pumpWidget(restartedScenario.app());
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(FloatingPillNav), findsOneWidget);
       expect(find.text('Activation requise'), findsNothing);
       expect(find.text('Votre entreprise'), findsNothing);
       expect(find.text('Guide d’utilisation'), findsNothing);
@@ -147,7 +149,7 @@ void main() {
       await _activate(tester, scenario.activationKey.value);
       await _completeOnboarding(tester, passwordEnabled: false);
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(FloatingPillNav), findsOneWidget);
       expect(find.text('Connexion'), findsNothing);
 
       await _createThreeItemInvoice(tester, clientName: 'Client Recette B');
@@ -160,7 +162,7 @@ void main() {
       addTearDown(restartedScenario.demoService.dispose);
       await tester.pumpWidget(restartedScenario.app());
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(FloatingPillNav), findsOneWidget);
       expect(find.text('Activation requise'), findsNothing);
       expect(find.text('Votre entreprise'), findsNothing);
       expect(find.text('Guide d’utilisation'), findsNothing);
@@ -351,6 +353,15 @@ Future<void> _createThreeItemInvoice(
   WidgetTester tester, {
   String clientName = 'Client Recette A',
 }) async {
+  if (find.text('Nouvelle Facture').evaluate().isEmpty) {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(FloatingPillNav),
+        matching: find.byTooltip('Nouvelle facture'),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
   await tester.enterText(
     find.widgetWithText(TextField, 'Nom du client (optionnel)'),
     clientName,
@@ -363,6 +374,18 @@ Future<void> _createThreeItemInvoice(
   await tester.tap(find.text('Finaliser'));
   await tester.pump();
   expect(InvoiceRepository().invoices.single.payableTotal, 7500);
+  // Laisse l'écriture du repository (asynchrone réelle) se terminer, puis
+  // déroule la coche de succès et la fermeture de l'écran plein écran.
+  await tester.runAsync(() => Future<void>.delayed(
+        const Duration(milliseconds: 20),
+      ));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 1000));
+  await tester.runAsync(() => Future<void>.delayed(
+        const Duration(milliseconds: 20),
+      ));
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.pumpAndSettle();
 }
 
 Future<void> _addItem(
@@ -375,7 +398,13 @@ Future<void> _addItem(
   await tester.pumpAndSettle();
   await tester.tap(find.text('Appuyez pour choisir un produit'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(product));
+  // Cible la tuile de la grille produits (et non un article déjà ajouté).
+  await tester.tap(
+    find.descendant(
+      of: find.byType(ProductGridSheet),
+      matching: find.text(product),
+    ),
+  );
   await tester.pumpAndSettle();
   await tester.enterText(
       find.widgetWithText(TextField, 'Quantité *'), quantity);

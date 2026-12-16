@@ -337,15 +337,12 @@ class _DocumentSettingsPageState extends State<DocumentSettingsPage> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _Section(
-                  title: 'Paiement & QR',
+                  title: 'Paiements et lettres',
                   icon: Icons.qr_code_2_outlined,
-                  children: _paymentSection(settings),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                _Section(
-                  title: 'Montant en lettres',
-                  icon: Icons.translate_outlined,
-                  children: _amountWordsSection(settings),
+                  children: [
+                    ..._paymentSection(settings),
+                    ..._amountWordsSection(settings),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.md),
                 _Section(
