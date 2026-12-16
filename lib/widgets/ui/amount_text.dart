@@ -3,11 +3,13 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
+import '../../theme/app_typography.dart';
 import '../../utils/formatters.dart';
 
 enum AmountSize { hero, large, medium, small }
 
-/// Montant FCFA (entier) formaté avec le séparateur insécable, jamais décimal.
+/// Montant FCFA (entier) formaté avec le séparateur insécable, en chiffres
+/// tabulaires.
 class AmountText extends StatelessWidget {
   final int amount;
   final AmountSize size;
@@ -31,19 +33,18 @@ class AmountText extends StatelessWidget {
     final colors = AppColors.of(context);
     final base = Theme.of(context).textTheme;
     final style = switch (size) {
-      AmountSize.hero => base.headlineMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.6,
+      AmountSize.hero => AppTypography.heroAmount,
+      AmountSize.large => AppTypography.withTabular(
+          base.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
         ),
-      AmountSize.large => base.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.3,
+      AmountSize.medium => AppTypography.withTabular(
+          base.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
-      AmountSize.medium => base.titleMedium?.copyWith(
-          fontWeight: FontWeight.w700,
-        ),
-      AmountSize.small => base.bodyMedium?.copyWith(
-          fontWeight: FontWeight.w600,
+      AmountSize.small => AppTypography.withTabular(
+          base.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
         ),
     };
 
@@ -54,7 +55,7 @@ class AmountText extends StatelessWidget {
       textAlign: textAlign,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: style?.copyWith(
+      style: style.copyWith(
         color: color ?? (muted ? colors.textMuted : colors.textStrong),
       ),
     );

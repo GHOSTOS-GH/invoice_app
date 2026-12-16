@@ -16,8 +16,9 @@ import '../services/pdf_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
-import '../utils/formatters.dart';
-import '../widgets/payment_status_badge.dart';
+import '../state/history_filter_request.dart';
+import '../widgets/invoice_compact_card.dart';
+import '../widgets/motion/motion.dart';
 import '../widgets/skeleton_loader.dart';
 import '../widgets/ui/ui.dart';
 import 'debts_screen.dart';
@@ -42,11 +43,15 @@ class HistoryScreen extends StatefulWidget {
   final InvoiceImageRenderer? imageService;
   final DemoService? demoService;
 
+  /// Facture à mettre en évidence quelques secondes après sa création.
+  final ValueNotifier<String?>? highlightNotifier;
+
   const HistoryScreen({
     super.key,
     required this.onInvoiceUpdated,
     this.imageService,
     this.demoService,
+    this.highlightNotifier,
   });
 
   @override
@@ -91,10 +96,18 @@ class HistoryScreenState extends State<HistoryScreen>
   @override
   bool get wantKeepAlive => true;
 
+  Timer? _highlightTimer;
+  String? _highlightedId;
+
   @override
   void initState() {
     super.initState();
     _repository.addListener(_onRepositoryChanged);
+    historyFilterRequest.addListener(_onHistoryFilterRequest);
+    widget.highlightNotifier?.addListener(_onHighlightChanged);
+    _consumeFilterRequest();
+    final pendingHighlight = widget.highlightNotifier?.value;
+    if (pendingHighlight != null) _applyHighlight(pendingHighlight);
     _loadInvoices();
     _searchController.addListener(_onSearchChanged);
     _scrollController.addListener(_onScroll);
@@ -103,12 +116,49 @@ class HistoryScreenState extends State<HistoryScreen>
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _highlightTimer?.cancel();
+    historyFilterRequest.removeListener(_onHistoryFilterRequest);
+    widget.highlightNotifier?.removeListener(_onHighlightChanged);
     _repository.removeListener(_onRepositoryChanged);
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
     _searchFocus.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onHistoryFilterRequest() {
+    if (!mounted) return;
+    setState(_consumeFilterRequest);
+  }
+
+  void _consumeFilterRequest() {
+    final request = historyFilterRequest.value;
+    if (request == null) return;
+    _statusFilters
+      ..clear()
+      ..addAll(request.statuses);
+    _paymentFilter = request.payment;
+    _onlyProvisional = request.onlyProvisional;
+    _filterDateRange = null;
+    _filteredInvoices = _applyFilters();
+    _displayedCount = 50;
+    historyFilterRequest.value = null;
+  }
+
+  void _onHighlightChanged() {
+    final id = widget.highlightNotifier?.value;
+    if (!mounted || id == null) return;
+    setState(() => _applyHighlight(id));
+  }
+
+  void _applyHighlight(String id) {
+    _highlightedId = id;
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      setState(() => _highlightedId = null);
+    });
   }
 
   void _onScroll() {
@@ -383,9 +433,6 @@ class HistoryScreenState extends State<HistoryScreen>
       _loadingError = _repository.hasLoadError;
     });
   }
-
-  String _formatDate(DateTime date) =>
-      DateFormat('dd/MM/yyyy', 'fr_FR').format(date);
 
   void _openInvoiceDetail(Invoice invoice) {
     // Le clavier ne doit pas suivre la navigation ni se rouvrir au retour.
@@ -717,11 +764,11 @@ class HistoryScreenState extends State<HistoryScreen>
             child: Row(
               children: [
                 for (final status in InvoiceStatus.values) ...[
-                  _StatusFilterChip(
-                    status: status,
+                  AppChip(
+                    label: status.label,
                     count: _countFor(status),
                     selected: _statusFilters.contains(status),
-                    onTap: () => _toggleStatusFilter(status),
+                    onSelected: (_) => _toggleStatusFilter(status),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                 ],
@@ -745,40 +792,40 @@ class HistoryScreenState extends State<HistoryScreen>
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _PaymentFilterChip(
+                AppChip(
                   label: 'Tout',
                   selected: _paymentFilter == PaymentFilter.all,
-                  onTap: () => _setPaymentFilter(PaymentFilter.all),
+                  onSelected: (_) => _setPaymentFilter(PaymentFilter.all),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                _PaymentFilterChip(
+                AppChip(
                   label: 'Impayées',
                   selected: _paymentFilter == PaymentFilter.unpaid,
-                  onTap: () => _setPaymentFilter(PaymentFilter.unpaid),
+                  onSelected: (_) => _setPaymentFilter(PaymentFilter.unpaid),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                _PaymentFilterChip(
+                AppChip(
                   label: 'Acompte',
                   selected: _paymentFilter == PaymentFilter.partial,
-                  onTap: () => _setPaymentFilter(PaymentFilter.partial),
+                  onSelected: (_) => _setPaymentFilter(PaymentFilter.partial),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                _PaymentFilterChip(
+                AppChip(
                   label: 'Payées',
                   selected: _paymentFilter == PaymentFilter.paid,
-                  onTap: () => _setPaymentFilter(PaymentFilter.paid),
+                  onSelected: (_) => _setPaymentFilter(PaymentFilter.paid),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                _PaymentFilterChip(
+                AppChip(
                   label: 'Non suivies',
                   selected: _paymentFilter == PaymentFilter.untracked,
-                  onTap: () => _setPaymentFilter(PaymentFilter.untracked),
+                  onSelected: (_) => _setPaymentFilter(PaymentFilter.untracked),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                _PaymentFilterChip(
+                AppChip(
                   label: 'Prix à confirmer',
                   selected: _onlyProvisional,
-                  onTap: _toggleProvisionalFilter,
+                  onSelected: (_) => _toggleProvisionalFilter(),
                 ),
               ],
             ),
@@ -834,17 +881,35 @@ class HistoryScreenState extends State<HistoryScreen>
               ),
               const SizedBox(width: AppSpacing.sm),
               Flexible(
-                child: Text(
-                  _filterDateRange != null
-                      ? 'Total (${DateFormat('dd/MM').format(_filterDateRange!.start)} → ${DateFormat('dd/MM').format(_filterDateRange!.end)}) : ${formatCurrency(_totalAmount)}'
-                      : 'Total à payer : ${formatCurrency(_totalAmount)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _filterDateRange != null
+                            ? 'Total (${DateFormat('dd/MM').format(_filterDateRange!.start)} → ${DateFormat('dd/MM').format(_filterDateRange!.end)}) : '
+                            : 'Total à payer : ',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Flexible(
+                      child: AnimatedAmount(
+                        amount: _totalAmount,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -869,6 +934,7 @@ class HistoryScreenState extends State<HistoryScreen>
       onRefresh: _loadInvoices,
       child: ListView.separated(
         controller: _scrollController,
+        cacheExtent: 1800,
         padding: const EdgeInsets.all(AppSpacing.lg),
         itemCount: (_displayedCount < _filteredInvoices.length)
             ? _displayedCount + 1
@@ -884,17 +950,61 @@ class HistoryScreenState extends State<HistoryScreen>
           }
           final invoice = _filteredInvoices[index];
           final isSelected = _selectedIds.contains(invoice.id);
-
-          if (_isSelectionMode) {
-            return _buildInvoiceCard(invoice, isSelected);
-          }
-          return _buildSwipeableInvoiceCard(invoice, isSelected);
+          final cascadeIndex = index < 12 ? index : null;
+          final card = _isSelectionMode
+              ? _buildInvoiceCard(invoice, isSelected,
+                  cascadeIndex: cascadeIndex)
+              : _buildSwipeableInvoiceCard(invoice, isSelected,
+                  cascadeIndex: cascadeIndex);
+          return _withDayHeader(index, card);
         },
       ),
     );
   }
 
-  Widget _buildSwipeableInvoiceCard(Invoice invoice, bool isSelected) {
+  Widget _withDayHeader(int index, Widget card) {
+    final invoice = _filteredInvoices[index];
+    final day = DateTime(
+      invoice.createdAt.year,
+      invoice.createdAt.month,
+      invoice.createdAt.day,
+    );
+    var showHeader = index == 0;
+    if (index > 0) {
+      final previous = _filteredInvoices[index - 1].createdAt;
+      showHeader = previous.year != day.year ||
+          previous.month != day.month ||
+          previous.day != day.day;
+    }
+    if (!showHeader) return card;
+    final colors = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(
+            left: AppSpacing.xs,
+            bottom: AppSpacing.xs,
+            top: AppSpacing.xs,
+          ),
+          child: Text(
+            InvoiceCompactCard.formatDate(invoice.createdAt),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: colors.textBody,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+        ),
+        card,
+      ],
+    );
+  }
+
+  Widget _buildSwipeableInvoiceCard(
+    Invoice invoice,
+    bool isSelected, {
+    int? cascadeIndex,
+  }) {
     final colors = AppColors.of(context);
     return Dismissible(
       key: Key('swipe_${invoice.id}'),
@@ -983,7 +1093,8 @@ class HistoryScreenState extends State<HistoryScreen>
       direction: DismissDirection.horizontal,
       movementDuration: const Duration(milliseconds: 200),
       resizeDuration: null,
-      child: _buildInvoiceCard(invoice, isSelected),
+      child: _buildInvoiceCard(invoice, isSelected,
+          cascadeIndex: cascadeIndex),
     );
   }
 
@@ -1011,19 +1122,18 @@ class HistoryScreenState extends State<HistoryScreen>
     widget.onInvoiceUpdated();
   }
 
-  Widget _buildInvoiceCard(Invoice invoice, bool isSelected) {
-    final colors = AppColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
-
-    return AppCard(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.md,
-      ),
-      color: isSelected ? colors.primary.withValues(alpha: 0.06) : null,
-      border: isSelected
-          ? BorderSide(color: colors.primary.withValues(alpha: 0.5))
-          : null,
+  Widget _buildInvoiceCard(
+    Invoice invoice,
+    bool isSelected, {
+    int? cascadeIndex,
+  }) {
+    return InvoiceCompactCard(
+      invoice: invoice,
+      selected: isSelected,
+      selectionMode: _isSelectionMode,
+      highlighted: _highlightedId == invoice.id,
+      cascadeIndex: cascadeIndex,
+      enableHero: true,
       onTap: () {
         if (_isSelectionMode) {
           _toggleSelection(invoice.id);
@@ -1031,108 +1141,6 @@ class HistoryScreenState extends State<HistoryScreen>
           _openInvoiceDetail(invoice);
         }
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              if (_isSelectionMode) ...[
-                Checkbox(
-                  value: isSelected,
-                  onChanged: (_) => _toggleSelection(invoice.id),
-                  activeColor: colors.primary,
-                ),
-                const SizedBox(width: AppSpacing.xs),
-              ] else ...[
-                ClientAvatar(name: invoice.clientName),
-                const SizedBox(width: AppSpacing.md),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      invoice.clientName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleSmall?.copyWith(
-                        color: colors.textStrong,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Icon(Icons.calendar_today,
-                            size: 12, color: colors.textMuted),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(
-                          child: Text(
-                            _formatDate(invoice.createdAt),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodySmall?.copyWith(
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: AmountText(
-                  invoice.payableTotal,
-                  size: AmountSize.medium,
-                  color: colors.textStrong,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '${invoice.items.length} article'
-                    '${invoice.items.length == 1 ? '' : 's'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.labelSmall?.copyWith(
-                      color: colors.textMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  StatusBadge(status: invoice.status, compact: true),
-                  if (invoice.isPaymentTracked) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    PaymentStatusBadge(invoice: invoice, compact: true),
-                  ],
-                  if (invoice.items.any((item) => item.isProvisional)) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      '${invoice.items.where((item) => item.isProvisional).length} prix à confirmer',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
-                      style: textTheme.labelSmall?.copyWith(
-                        color: colors.warning,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 
@@ -1196,129 +1204,6 @@ class HistoryScreenState extends State<HistoryScreen>
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Puce de filtre de statut avec compteur.
-class _StatusFilterChip extends StatelessWidget {
-  final InvoiceStatus status;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _StatusFilterChip({
-    required this.status,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final palette = statusStyle(context, status);
-    final textTheme = Theme.of(context).textTheme;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '${status.label}, $count facture(s)',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          decoration: BoxDecoration(
-            color: selected ? palette.background : colors.surfaceAlt,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected ? palette.foreground : colors.border,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                status.label,
-                style: textTheme.labelSmall?.copyWith(
-                  color: selected ? palette.foreground : colors.textBody,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                constraints: const BoxConstraints(minWidth: 18),
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: selected ? palette.foreground : colors.border,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '$count',
-                  textAlign: TextAlign.center,
-                  style: textTheme.labelSmall?.copyWith(
-                    color: selected ? palette.background : colors.textBody,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Puce de filtre de paiement (ou prix à confirmer).
-class _PaymentFilterChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _PaymentFilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: selected
-              ? colors.primary.withValues(alpha: 0.12)
-              : colors.surfaceAlt,
-          borderRadius: BorderRadius.circular(999),
-          border:
-              Border.all(color: selected ? colors.primary : colors.border),
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: selected ? colors.primary : colors.textBody,
-                fontWeight: FontWeight.w600,
-              ),
         ),
       ),
     );

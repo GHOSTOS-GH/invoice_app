@@ -1,5 +1,5 @@
 // lib/widgets/payment_status_badge.dart
-// Badge de paiement d'une facture suivie (Payée, Acompte avec reste, Impayée).
+// Badge de paiement d'une facture suivie (Payée, Acompte, Impayée).
 
 import 'package:flutter/material.dart';
 
@@ -30,17 +30,17 @@ class PaymentStatusBadge extends StatelessWidget {
     switch (status) {
       case PaymentStatus.paid:
         foreground = colors.success;
-        background = colors.success.withValues(alpha: 0.14);
+        background = colors.successSoft;
         label = 'Payée';
         break;
       case PaymentStatus.partial:
         foreground = colors.warning;
-        background = colors.warning.withValues(alpha: 0.14);
+        background = colors.warningSoft;
         label = 'Acompte · reste ${formatCurrency(invoice.balance)}';
         break;
       case PaymentStatus.unpaid:
         foreground = colors.danger;
-        background = colors.danger.withValues(alpha: 0.12);
+        background = colors.dangerSoft;
         label = 'Impayée';
         break;
       case PaymentStatus.untracked:
@@ -69,6 +69,11 @@ class PaymentStatusBadge extends StatelessWidget {
   }
 }
 
+/// Alias public explicite du badge de paiement.
+class PaymentBadge extends PaymentStatusBadge {
+  const PaymentBadge({super.key, required super.invoice, super.compact});
+}
+
 /// Badge « Prix à confirmer » (optionnellement tactile).
 class ProvisionalBadge extends StatelessWidget {
   final VoidCallback? onTap;
@@ -85,7 +90,7 @@ class ProvisionalBadge extends StatelessWidget {
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: colors.warning.withValues(alpha: 0.14),
+        color: colors.warningSoft,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: colors.warning.withValues(alpha: 0.4)),
       ),

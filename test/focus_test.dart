@@ -15,6 +15,7 @@ import 'package:invoice_app/services/history_service.dart';
 import 'package:invoice_app/services/invoice_repository.dart';
 import 'package:invoice_app/theme/app_theme.dart';
 import 'package:invoice_app/utils/focus_observer.dart';
+import 'package:invoice_app/widgets/floating_pill_nav.dart';
 
 Invoice _invoice() => Invoice(
       id: '1700000000000',
@@ -54,7 +55,7 @@ Future<void> _pumpFrames(
 }
 
 Finder _navLabel(String label) => find.descendant(
-      of: find.byType(NavigationBar),
+      of: find.byType(FloatingPillNav),
       matching: find.text(label),
     );
 

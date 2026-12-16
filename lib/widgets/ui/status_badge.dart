@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import '../../models/invoice.dart';
 import '../../theme/app_colors.dart';
 
-/// Pastille de statut : fond teinté, texte contrasté (AA), compteur optionnel.
+/// Pastille de statut : point coloré, fond teinté, texte contrasté (AA),
+/// compteur optionnel et taille compacte.
 class StatusBadge extends StatelessWidget {
   final InvoiceStatus status;
   final int? count;
@@ -35,6 +36,15 @@ class StatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          Container(
+            width: compact ? 5 : 6,
+            height: compact ? 5 : 6,
+            decoration: BoxDecoration(
+              color: palette.foreground,
+              shape: BoxShape.circle,
+            ),
+          ),
+          SizedBox(width: compact ? 4 : 5),
           Flexible(
             child: Text(
               status.label,

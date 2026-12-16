@@ -11,6 +11,22 @@ abstract final class AppFont {
 }
 
 abstract final class AppTypography {
+  /// Chiffres tabulaires : largeur constante pour les montants.
+  static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
+
+  static TextStyle withTabular(TextStyle? style) =>
+      (style ?? const TextStyle()).copyWith(fontFeatures: tabular);
+
+  /// Style « héros » des montants : 34 / 700, chiffres tabulaires.
+  static const TextStyle heroAmount = TextStyle(
+    fontFamily: AppFont.family,
+    fontSize: 34,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.8,
+    height: 1.1,
+    fontFeatures: tabular,
+  );
+
   static const TextTheme textTheme = TextTheme(
     displaySmall: TextStyle(
       fontFamily: AppFont.family,

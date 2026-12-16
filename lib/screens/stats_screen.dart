@@ -8,10 +8,14 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/invoice.dart';
+import '../services/debt_service.dart';
 import '../services/invoice_repository.dart';
+import '../widgets/motion/motion.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
+import 'debts_screen.dart';
 import '../utils/formatters.dart';
 import '../widgets/skeleton_loader.dart';
 import '../widgets/ui/ui.dart';
@@ -106,11 +110,28 @@ class _StatsScreenState extends State<StatsScreen> {
       _invoiceCount == 0 ? 0 : (_totalCA / _invoiceCount).round();
   int get _totalUnits =>
       _periodInvoices.fold(0, (s, inv) => s + inv.totalQuantity);
-  int get _biggestInvoice => _periodInvoices.isEmpty
-      ? 0
-      : _periodInvoices
-          .map((i) => i.payableTotal)
-          .reduce((a, b) => a > b ? a : b);
+  int get _paidInPeriod {
+    final start = _periodStart;
+    var sum = 0;
+    for (final invoice in _invoices) {
+      for (final payment in invoice.payments ?? const <Payment>[]) {
+        if (start == null || !payment.date.isBefore(start)) {
+          sum += payment.amount;
+        }
+      }
+    }
+    return sum;
+  }
+
+  int get _aRecevoir => _periodInvoices
+      .where((inv) => inv.isPaymentTracked && inv.balance > 0)
+      .fold(0, (sum, inv) => sum + inv.balance);
+
+  List<Invoice> get _debtInvoices => DebtService.debtInvoices(_invoices);
+
+  int get _totalDebt => _debtInvoices.fold(0, (s, inv) => s + inv.balance);
+
+  int get _debtClients => DebtService.byClient(_invoices).length;
 
   /// Variation en % vs la période précédente ; null quand elle n'existe pas
   /// (tout l'historique) ou ne contient aucune facture.
@@ -234,6 +255,7 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   Widget _buildContent() {
+    final colors = AppColors.of(context);
     final caSeries = _caSeries();
     final statusData = _statusRepartition;
     final topClients = _topClients(5);
@@ -254,8 +276,9 @@ class _StatsScreenState extends State<StatsScreen> {
             children: [
               Expanded(
                 child: _KpiCard(
-                  label: 'Factures',
-                  value: '$_invoiceCount',
+                  label: 'Chiffre d\'affaires',
+                  value: formatCurrency(_totalCA),
+                  amount: _totalCA,
                   icon: Icons.receipt_long,
                   tone: _KpiTone.primary,
                 ),
@@ -263,9 +286,10 @@ class _StatsScreenState extends State<StatsScreen> {
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: _KpiCard(
-                  label: 'Panier moyen',
-                  value: formatCurrency(_averageInvoice),
-                  icon: Icons.shopping_cart_checkout,
+                  label: 'Encaissé',
+                  value: formatCurrency(_paidInPeriod),
+                  amount: _paidInPeriod,
+                  icon: Icons.account_balance_wallet_outlined,
                   tone: _KpiTone.success,
                 ),
               ),
@@ -277,19 +301,44 @@ class _StatsScreenState extends State<StatsScreen> {
             children: [
               Expanded(
                 child: _KpiCard(
-                  label: 'Articles vendus',
-                  value: '$_totalUnits',
-                  icon: Icons.inventory_2,
+                  label: 'À encaisser',
+                  value: formatCurrency(_aRecevoir),
+                  amount: _aRecevoir,
+                  icon: Icons.request_quote_outlined,
                   tone: _KpiTone.warning,
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: _KpiCard(
-                  label: 'Plus grosse facture',
-                  value: formatCurrency(_biggestInvoice),
-                  icon: Icons.workspace_premium,
+                  label: 'Panier moyen',
+                  value: formatCurrency(_averageInvoice),
+                  amount: _averageInvoice,
+                  icon: Icons.shopping_cart_checkout,
                   tone: _KpiTone.info,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _KpiCard(
+                  label: 'Factures',
+                  value: '$_invoiceCount',
+                  icon: Icons.description_outlined,
+                  tone: _KpiTone.primary,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _KpiCard(
+                  label: 'Articles vendus',
+                  value: '$_totalUnits',
+                  icon: Icons.inventory_2,
+                  tone: _KpiTone.success,
                 ),
               ),
             ],
@@ -337,6 +386,68 @@ class _StatsScreenState extends State<StatsScreen> {
                         .toList(),
                   ),
           ),
+          const SizedBox(height: AppSpacing.lg),
+          _buildSectionCard(
+            title: 'Dettes',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Total à encaisser',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(color: colors.textMuted),
+                          ),
+                          const SizedBox(height: 2),
+                          AnimatedAmount(
+                            amount: _totalDebt,
+                            style: AppTypography.withTabular(
+                              Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    color: colors.textStrong,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '$_debtClients client${_debtClients == 1 ? '' : 's'}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.textMuted,
+                          ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const DebtsScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.account_balance_wallet_outlined,
+                        size: 18),
+                    label: const Text('Voir les dettes'),
+                  ),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: AppSpacing.xl),
         ],
       ),
@@ -351,14 +462,14 @@ class _StatsScreenState extends State<StatsScreen> {
       child: Row(
         children: [
           for (final period in _Period.values) ...[
-            _PeriodChip(
+            AppChip(
               label: switch (period) {
                 _Period.week => '7 jours',
                 _Period.month => '30 jours',
                 _Period.all => 'Tout',
               },
               selected: _period == period,
-              onTap: () => setState(() => _period = period),
+              onSelected: (_) => setState(() => _period = period),
             ),
             if (period != _Period.values.last)
               const SizedBox(width: AppSpacing.sm),
@@ -402,7 +513,7 @@ class _StatsScreenState extends State<StatsScreen> {
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [colors.primary, colors.primaryStrong],
+          colors: [colors.heroStart, colors.heroEnd],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -846,61 +957,19 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 }
 
-class _PeriodChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _PeriodChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: selected
-              ? colors.primary.withValues(alpha: 0.12)
-              : colors.surfaceAlt,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? colors.primary : colors.border),
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: selected ? colors.primary : colors.textBody,
-                fontWeight: FontWeight.w600,
-              ),
-        ),
-      ),
-    );
-  }
-}
-
 enum _KpiTone { primary, success, warning, info }
 
 class _KpiCard extends StatelessWidget {
   final String label;
   final String value;
+  final int? amount;
   final IconData icon;
   final _KpiTone tone;
 
   const _KpiCard({
     required this.label,
     required this.value,
+    this.amount,
     required this.icon,
     required this.tone,
   });
@@ -936,15 +1005,28 @@ class _KpiCard extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              maxLines: 1,
-              style: textTheme.titleMedium?.copyWith(
-                color: colors.textStrong,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
-              ),
-            ),
+            child: amount == null
+                ? Text(
+                    value,
+                    maxLines: 1,
+                    style: AppTypography.withTabular(
+                      textTheme.titleMedium?.copyWith(
+                        color: colors.textStrong,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  )
+                : AnimatedAmount(
+                    amount: amount!,
+                    style: AppTypography.withTabular(
+                      textTheme.titleMedium?.copyWith(
+                        color: colors.textStrong,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ),
           ),
           const SizedBox(height: 2),
           Text(
