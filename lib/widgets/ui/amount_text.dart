@@ -49,14 +49,20 @@ class AmountText extends StatelessWidget {
     };
 
     final text = showCurrency ? formatCurrency(amount) : formatNumber(amount);
+    final spoken =
+        showCurrency ? formatCurrencySpoken(amount) : formatNumberSpoken(amount);
 
-    return Text(
-      text,
-      textAlign: textAlign,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: style.copyWith(
-        color: color ?? (muted ? colors.textMuted : colors.textStrong),
+    return Semantics(
+      label: spoken,
+      excludeSemantics: true,
+      child: Text(
+        text,
+        textAlign: textAlign,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: style.copyWith(
+          color: color ?? (muted ? colors.textMuted : colors.textStrong),
+        ),
       ),
     );
   }

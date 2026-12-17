@@ -29,7 +29,13 @@ class AppChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final textTheme = Theme.of(context).textTheme;
-    final foreground = selected ? colors.primary : colors.textBody;
+    // En clair, primaryStrong garde un contraste AA sur le fond teinté de la
+    // puce sélectionnée ; en sombre, primary est déjà assez lumineux.
+    final selectedForeground =
+        Theme.of(context).brightness == Brightness.light
+            ? colors.primaryStrong
+            : colors.primary;
+    final foreground = selected ? selectedForeground : colors.textBody;
     final background = selected
         ? colors.primary.withValues(alpha: 0.12)
         : colors.surface;
@@ -96,7 +102,8 @@ class AppChip extends StatelessWidget {
     return Semantics(
       button: onSelected != null,
       selected: selected,
-      label: label,
+      label: '$label${count != null ? ', $count' : ''}',
+      excludeSemantics: true,
       child: tappable,
     );
   }

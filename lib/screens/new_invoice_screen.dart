@@ -563,7 +563,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen>
         ),
       ),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 700));
+    await Future<void>.delayed(const Duration(milliseconds: 600));
     if (!mounted) return;
     Navigator.of(context, rootNavigator: true).maybePop();
     await Future<void>.delayed(const Duration(milliseconds: 60));

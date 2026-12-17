@@ -375,7 +375,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.menu_book_outlined,
                 title: 'Guide d’utilisation',
                 subtitle: 'Découvrez les principales fonctionnalités',
-                onTap: () => _open(const TutorialScreen()),
+                onTap: () => _open(TutorialScreen(edition: widget.edition)),
               ),
             ];
 

@@ -32,21 +32,46 @@ L'état de référence du projet (versions, `flutter analyze`, `flutter test`) e
 ### 🧭 Vue d'ensemble de la refonte
 - **Montants en FCFA entiers** : aucun décimal dans les calculs, l'affichage et les exports (arrondi `.round()`)
 - **Réglages PDF et images** : logo, infos boutique, éléments affichés, style (3 modèles), couleur d'accent, format image (A4 / long WhatsApp), QR code, filigrane, pied de page — tous activables/désactivables dans Paramètres → Facture (PDF & images)
-- **Mode sombre** : Système / Clair / Sombre, réglable dans Paramètres → Apparence
+- **Mode sombre** : Système / Clair / Sombre, variante Sombre profond et 6 accents accessibles AA, réglables dans Paramètres → Apparence
 - **Première configuration client** : choix du thème et sélection facultative de produits d'aliments de bétail avec leurs photos
 - **Sécurité** : identifiant et code modifiables dans l'application, stockage haché (sel + SHA-256)
 - **Sauvegarde v2** : inclut les images produits (base64) et les réglages de facture ; rétro-compatible avec les sauvegardes v1
 - **Refonte UI/UX complète** : design system Inter, thème Material 3 clair/sombre, widgets harmonisés, tous les écrans revus
 
+### 🆕 Modernisation (v3.1.0-modernisation)
+- **Navigation pilule à 5 entrées** : Accueil, Historique, « + » central plein écran, Stats, Réglages ; barre masquée quand le clavier est ouvert
+- **Accueil** : facture du jour, courbe 7 jours, à encaisser, en cours / en livraison, raccourcis, brouillon et 5 dernières factures
+- **Paiements** : suivi des factures, acompte ou paiement total dès la création, badges **Payée / Acompte / Impayée**, encaissement et « Solder » depuis le détail, tampon **PAYÉE** sur le PDF, colonnes paiement dans le CSV et la sauvegarde
+- **Clients** : fiches avec téléphone, adresse, note, **prix spéciaux par produit**, total dépensé, appel et WhatsApp ; fiche ouverte depuis les clients ou les dettes
+- **Dettes** : écran dédié par client ou par facture, ancienneté, encaissement réparti sur plusieurs factures avec **ANNULER**, rappel **WhatsApp** prérempli, export CSV des dettes
+- **Prix intelligent à 4 niveaux** : prix spécial du client > dernier prix vendu à ce client > prix par défaut du produit > prix vide (1 FCFA à confirmer) ; badge et filtre **« Prix à confirmer »**, bandeau sur l'écran de partage
+- **Montant en lettres** : montant en toutes lettres dans le PDF, activable et personnalisable (phrase d'introduction) dans Réglages → Facture (PDF & images)
+- **Apparence** : 6 accents accessibles AA × thème clair / sombre / **sombre profond**, respect du réglage système « réduire les animations »
+- **Accessibilité et mouvement** : cibles ≥ 48 dp, libellés vocaux des montants (« 7 700 francs CFA ») et statuts (« Facture payée »), animations ≤ 600 ms sans blocage
+- **Design « fintech doux »** : cartes à rayons 24/28, barre de navigation pilule, typographie Inter et chiffres tabulaires, squelettes et coche de succès animés
+- **Rétro-compatibilité** : ouverture des données des versions précédentes (factures sans paiements, produits sans prix par défaut, réglages sans nouveaux champs, ancienne sauvegarde v2)
+- **Documentation** : [`docs/CHANGELOG-modernisation.md`](docs/CHANGELOG-modernisation.md), guides de test manuel admin et client, guide intégré mis à jour (y compris Paiements, Dettes, Clients et Montant en lettres)
+
 ### 🆕 Création de facture
 - Nom du client avec **autocomplétion** basée sur l'historique
 - Ajout illimité d'articles depuis la **bibliothèque produits** (photos)
 - Quantité **obligatoire** et prix unitaire en **entiers FCFA** (clavier numérique, chiffres uniquement) : **prix vide = 1 FCFA par défaut (choix utilisateur)**, modifiable ensuite ; la quantité vide ou nulle affiche l'erreur sous le champ et n'ajoute pas l'article
-- **Prix intelligent par client** : le dernier prix vendu à ce client précis est pré-rempli automatiquement et affiché dans un encart contextuel (les prix peuvent varier selon les clients)
+- **Prix intelligent par client** : le prix spécial du client est proposé en priorité, puis le dernier prix vendu à ce client, puis le prix par défaut du produit ; un encart indique la source du prix (les prix peuvent varier selon les clients)
+- **Prix à confirmer** : sans aucune source de prix, la ligne est ajoutée à 1 FCFA et signalée par un badge « Prix à confirmer » (création, détail, historique, partage)
+- **Carte Paiement** : à la finalisation, choisir Non payé, Acompte (montant et moyen) ou Payé en totalité
 - Brouillon automatique : la facture en cours est sauvegardée même si on quitte l'application
 - Total à payer (`payableTotal`) et compteur d'articles mis à jour en temps réel
 - Barre de total fixe avec un bouton rond « + » pour ajouter rapidement un article
 - Finalisation en un clic
+
+### 💳 Paiements, clients et dettes
+- **Suivi des paiements** par facture : payé, reste, trop-perçu signalé ; bouton « Suivre le paiement » pour les anciennes factures
+- **Encaisser / Solder** depuis le détail : montant prérempli au reste, refus d'un montant supérieur, suppression d'un paiement avec confirmation
+- **Badges lisibles** dans l'historique et les filtres : Payée, Acompte (reste affiché), Impayée, ou non suivie
+- **Tampon PAYÉE** automatique sur le PDF/les images d'une facture soldée (réglable)
+- **Fiches clients** : téléphone, adresse, note, prix spéciaux, total dépensé, dernier achat, solde dû ; appel et WhatsApp
+- **Écran Dettes** : vue par client ou par facture, tri par montant ou ancienneté, filtre « Plus de 30 jours », encaissement réparti avec ANNULER, rappel WhatsApp prérempli et export CSV
+- **Sauvegarde** : les paiements, les fiches clients et les réglages de paiement voyagent avec la sauvegarde JSON
 
 ### 📝 Édition des factures (détails)
 - Modification du client, du **statut** (dropdown), des **notes**, de la **remise** (FCFA) et de la **TVA** (%) — toutes deux en entiers ; une remise supérieure au sous-total est refusée avec un message sous le champ
@@ -77,6 +102,9 @@ L'état de référence du projet (versions, `flutter analyze`, `flutter test`) e
 ### 📄 Export professionnel (PDF / PNG / JPG)
 - Document PDF au design moderne (en-tête, tableau, total en dégradé, notes, pied de page)
 - **Bloc total** : sous-total, remise, TVA et **TOTAL À PAYER** quand une remise ou une TVA existe ; sinon un simple `TOTAL`, comme avant
+- **Résumé des paiements et tampon PAYÉE** sur les factures suivies
+- **Montant en lettres** (optionnel) : « Arrêtée la présente facture à la somme de… », phrase personnalisable
+- **3 modèles** (Classique, Moderne, Minimal) et couleur d'accent appliquée aussi aux documents PDF / images
 - **Filigrane du logo** (assets/watermark/logo.png) sur toutes les factures générées
 - Export en image PNG ou JPG (idéal pour WhatsApp), en qualité **Standard (150 dpi)**, **Haute (200 dpi, par défaut)** ou **Ultra (300 dpi)**, avec qualité JPG réglable de 70 à 98
 - **Garde-fou mémoire** : une page qui dépasserait 24 Mpx est générée en 200 dpi pour cette image, sans modifier le réglage
@@ -121,9 +149,11 @@ L'état de référence du projet (versions, `flutter analyze`, `flutter test`) e
   - Gris neutres : `#0F172A`, `#64748B`, `#94A3B8`
   - Fonds clairs : `#F8FAFC`
 - Typographie renforcée, espacements généreux, transitions de pages fluides
-- **4 onglets** : 🧾 Facture, 📜 Historique, 📊 Stats, ⚙️ Paramètres
-- Onglet **Paramètres** organisé en 5 sous-onglets : Clients, Hist. articles, Produits, Sauvegarde, Reçu
-- Écrans de chargement en *skeleton* pour un rendu soigné
+- **Navigation pilule à 5 entrées** : Accueil, Historique, bouton « + » central (création plein écran), Stats, Réglages
+- **Apparence** : thème Système / Clair / Sombre, variante **Sombre profond**, 6 couleurs d'accent accessibles AA (bleu, indigo, émeraude, orange, rose, violet), aperçu immédiat
+- **Écrans de chargement** en *skeleton* avec effet scintillant (désactivé si les animations sont réduites)
+- **Accessibilité** : cibles tactiles ≥ 48 dp, libellés Semantics pour montants et statuts, aucune animation de plus de 600 ms, respect de `disableAnimations`
+- **Paramètres** organisé en groupes (Clients, Facturation, Impression, Données, Application) avec recherche intégrée
 
 ## 🏗️ Structure du projet
 
@@ -131,8 +161,10 @@ L'état de référence du projet (versions, `flutter analyze`, `flutter test`) e
 lib/
 ├── main.dart                          # Point d'entrée, thème et navigation
 ├── models/
-│   ├── invoice.dart                   # Invoice, InvoiceItem, InvoiceStatus (+ payableTotal)
-│   ├── product.dart                   # Produit de la bibliothèque
+│   ├── invoice.dart                   # Invoice, InvoiceItem, Payment, InvoiceStatus (+ payableTotal)
+│   ├── payment.dart                   # PaymentMethod et aide au suivi des paiements
+│   ├── client.dart                    # Fiche client + prix spéciaux
+│   ├── product.dart                   # Produit de la bibliothèque (+ defaultPrice)
 │   ├── document_settings.dart         # Réglages PDF / images (logo, éléments, style, QR…)
 │   └── receipt_settings.dart          # Paramètres du reçu thermique (ESC/POS)
 ├── theme/                             # Design system : couleurs, typo, espacements, rayons, thème
@@ -145,6 +177,10 @@ lib/
 ├── services/
 │   ├── invoice_repository.dart        # Source de données unique en mémoire (factures)
 │   ├── client_price_index.dart        # Index des derniers prix par client
+│   ├── client_service.dart            # Fiches clients, prix spéciaux et sauvegarde
+│   ├── debt_service.dart              # Calculs des dettes, répartition et rappels
+│   ├── payment_settings_service.dart  # Suivi des paiements et modèle de rappel
+│   ├── contact_launcher.dart          # Liens WhatsApp (wa.me) et appel (tel:)
 │   ├── document_settings_service.dart # Persistance des réglages PDF et images
 │   ├── invoice_image_service.dart     # Rastérisation PDF → PNG / JPG (isolates)
 │   ├── product_image_store.dart       # Stockage durable des photos produits + migration
@@ -156,7 +192,7 @@ lib/
 │   │   ├── pdf_assets.dart            # PdfAssets (polices, logo)
 │   │   └── pdf_palette.dart           # PdfPalette (couleur d'accent)
 │   ├── pdf_service.dart               # Façade PDF / images + partage
-│   ├── backup_service.dart            # Export CSV + sauvegarde/restauration JSON (v2)
+│   ├── backup_service.dart            # Export CSV + sauvegarde/restauration JSON (v2 enrichie)
 │   ├── auth_service.dart              # Authentification journalière (code haché)
 │   ├── receipt_builder.dart           # Construction du reçu ESC/POS (même plan pour l'aperçu, tableau à règles métier fixes : nom 10 / qté 4 / prix 8, identiques en 58 et 80 mm)
 │   ├── receipt_printer_common.dart    # Préparation commune des octets ESC/POS
@@ -164,28 +200,39 @@ lib/
 │   ├── bluetooth_printer_service.dart # Impression Bluetooth (Android) : permissions, connexion robuste (connectSafely), chunks, timeout
 │   └── network_printer_service.dart   # Impression Wi-Fi (socket TCP port 9100)
 ├── screens/
-│   ├── new_invoice_screen.dart        # Création de facture
-│   ├── history_screen.dart            # Historique + filtres + période
+│   ├── home_screen.dart               # Accueil (héros du jour, à encaisser, raccourcis)
+│   ├── new_invoice_screen.dart        # Création de facture + carte Paiement
+│   ├── history_screen.dart            # Historique + filtres statut/paiement + période
+│   ├── clients_screen.dart            # Liste et fiches clients
+│   ├── client_detail_screen.dart      # Fiche client (factures, prix spéciaux, infos)
+│   ├── debts_screen.dart              # Dettes par client/facture, encaissement, rappel
+│   ├── tutorial_screen.dart           # Guide d'utilisation adapté à l'édition
 │   ├── invoice_detail_screen.dart     # Détails et édition
 │   ├── share_invoice_screen.dart      # Aperçu et partage PDF / PNG / JPG
 │   ├── receipt_preview_screen.dart    # Aperçu du reçu + envoi Bluetooth / Wi-Fi
 │   ├── stats_screen.dart              # Statistiques
 │   ├── settings_screen.dart           # Paramètres (catalogue, facturation, impression, données, application)
 │   ├── settings/                      # Sous-pages des paramètres
-│   │   ├── appearance_page.dart       # Thème Système / Clair / Sombre
+│   │   ├── appearance_page.dart       # Thème, sombre profond et 6 accents
 │   │   ├── backup_page.dart           # Export CSV, sauvegarde / restauration JSON
-│   │   ├── document_page.dart         # Facture (PDF & images)
+│   │   ├── document_page.dart         # Facture (PDF & images), montant en lettres, tampon
 │   │   ├── name_history_page.dart     # Clients / historique des articles
-│   │   ├── products_page.dart         # Bibliothèque produits
+│   │   ├── payments_page.dart         # Suivi, moyens de paiement et modèle de rappel
+│   │   ├── products_page.dart         # Bibliothèque produits (+ prix par défaut)
 │   │   ├── receipt_page.dart          # Reçu thermique
 │   │   └── security_page.dart         # Identifiant, code, déconnexion
 │   └── login_screen.dart              # Connexion admin
 ├── utils/
 │   ├── constants.dart                 # Clés, identifiants, tailles
-│   └── formatters.dart                # formatNumber / formatCurrency (entiers, insécable par défaut)
+│   ├── formatters.dart                # formatNumber / formatCurrency / versions parlées
+│   └── number_to_words_fr.dart        # Montant en lettres (français, FCFA)
 └── widgets/
+    ├── floating_pill_nav.dart         # Navigation pilule à 5 entrées
+    ├── payment_status_badge.dart      # Badges Payée / Acompte / Impayée / Prix à confirmer
+    ├── motion/                        # Kit de mouvement (FadeSlideIn, AnimatedAmount, SuccessCheck, ShimmerBox)
     ├── ui/                            # Widgets réutilisables du design system
     │   ├── app_card.dart              # AppCard
+    │   ├── app_chip.dart              # AppChip à compteurs
     │   ├── status_badge.dart          # StatusBadge
     │   ├── amount_text.dart           # AmountText
     │   ├── app_text_field.dart        # AppTextField
@@ -232,6 +279,9 @@ lib/
 |---|---|---|
 | P0 | `refonte/p0-regles` (tag `pre-refonte`) | Règles permanentes (`CLAUDE.md` / `AGENTS.md`) et état de référence (`docs/BASELINE.md`) |
 | P1 | `refonte/p1-argent` | Montants 100 % entiers FCFA, `payableTotal` unifié partout, CSV enrichi, formatters réécrits |
+| Modernisation 1 | `feature/m1-fonctions` (tag `v3.1.1-fonctions`) | Paiements, dettes, fiches clients et prix spéciaux, montant en lettres, sauvegarde enrichie |
+| Modernisation 2 | `feature/m2-design` (tag `v3.1.2-design`) | Design « fintech doux », navigation pilule, Accueil, refonte des écrans, Apparence et mouvement |
+| Modernisation 3 | `feature/m3-recette` (tag `v3.1.0-modernisation`) | Recette finale : accessibilité, mouvement, performance, migration globale, E2E deux éditions, tutoriel et documentation |
 
 ## 🚀 Installation et lancement
 
@@ -311,7 +361,7 @@ Les **prix historiques par client** sont dérivés automatiquement des factures 
 ### Format du CSV exporté
 
 Une ligne par article, avec les colonnes suivantes :
-`Date;Réf;Client;Statut;Article;Quantité;Prix unitaire;Sous-total article;Sous-total facture;Remise;TVA;Total à payer;Notes`
+`Date;Réf;Client;Statut;Article;Quantité;Prix unitaire;Sous-total article;Sous-total facture;Remise;TVA;Total à payer;Payé;Reste;Statut de paiement;Notes`
 
 Les totaux de la facture (sous-total, remise, TVA, total à payer) et les notes ne sont
 remplis que sur la **première ligne** de chaque facture, pour que les sommes du tableur
@@ -332,7 +382,9 @@ Le fichier de sauvegarde complet contient tout, dans un seul document :
   "productNames": [],
   "productImages": {},
   "documentSettings": "{...}",
-  "receiptSettings": "{...}"
+  "receiptSettings": "{...}",
+  "clients": [],
+  "paymentSettings": "{...}"
 }
 ```
 
@@ -367,7 +419,8 @@ flutter test
 - **3 tests de focus** (`test/focus_test.dart`) : l'observateur de navigation défocalise à chaque page, et le clavier ne se rouvre ni au retour du détail ni au changement d'onglet
 - **10 tests de robustesse** (`test/robustesse_test.dart`) : 1 000 factures, débordements de texte, rotation, très grands montants, etc.
 - **Tests existants** : modèles, services, écrans, PDF, legacy storage (`invoice_money_test`, `backup_service_test`, `invoice_repository_test`, `client_price_index_test`, `document_settings_test`, `pdf_document_test`, `receipt_builder_test`, `screens_responsive_test`, `legacy_storage_test`, `widget_test`…)
-- **Total : 263 tests, ~3 min**
+- **Modernisation (P1/P2/P3)** : `payment_test`, `number_to_words_fr_test`, `client_contact_test`, `debt_test`, `modernisation_screens_test`, `modernisation_pdf_test`, `modernisation_data_test`, `modernisation_price_test`, `design_m2_test`, `accessibilite_m3_test`, `mouvement_m3_test`, `performance_m3_test`, `migration_globale_test`, `recette_finale_e2e_test`, `tutoriel_m3_test`
+- **Total : 405 tests** (voir `docs/AVANCEMENT-MODERNISATION.md` pour le dernier compte rendu ; commande recommandée : `flutter test --no-pub --concurrency=1`)
 
 ## 🖨️ Impression thermique (ESC/POS)
 

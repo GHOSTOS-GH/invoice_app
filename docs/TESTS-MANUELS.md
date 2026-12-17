@@ -1,8 +1,10 @@
 # Tests manuels à exécuter sur téléphone
 
-Checklist de recette de la version refondue (`v2.0.0-refonte`).
+Checklist de recette de la version modernisée (`v3.1.0-modernisation`).
 À dérouler **sur un vrai appareil Android** (les points 1 et 2 valent aussi
-pour iPhone en Wi-Fi). Cocher chaque case et noter tout écart.
+pour iPhone en Wi-Fi). Cocher chaque case et noter tout écart. Les points 11 à
+18 couvrent les nouveautés de la modernisation (paiements, dettes, clients,
+WhatsApp, montant en lettres, accents, sombre profond, caméra/galerie).
 
 Préparation :
 
@@ -66,6 +68,10 @@ créer 2–3 factures, 2 produits avec photo, et noter les totaux.
 4. [ ] **Produits** : les deux produits sont là et **leurs photos s'affichent** (migration des anciennes images).
 5. [ ] Ouvrir une ancienne facture : aucune erreur, total inchangé.
 6. [ ] Créer une nouvelle facture puis vérifier qu'elle apparaît bien dans l'historique et les stats.
+7. [ ] Les anciennes factures (sans paiements) s'affichent comme **non suivies** avec le bandeau « ancienne(s) facture(s) non suivie(s) » ; aucune erreur.
+8. [ ] Les anciens produits s'affichent sans prix par défaut ; la création propose « Prix à confirmer » sans planter.
+9. [ ] Les anciens réglages de facture s'ouvrent avec les valeurs par défaut des nouveaux champs (paiement, tampon, montant en lettres).
+10. [ ] Restaurer une ancienne sauvegarde **v2** sans `clients` ni `paymentSettings` : elle se restaure, les factures gardent leurs totaux et les réglages prennent les valeurs par défaut.
 
 > Point le plus critique de la recette : c'est la seule vérification réelle de
 > la rétro-compatibilité du stockage.
@@ -146,6 +152,88 @@ blanche qui « flashe », contrastes corrects, montants lisibles.
 5. [ ] Les réglages de facture sont restaurés à leur valeur du fichier.
 6. [ ] Vérifier qu'une sauvegarde de sécurité `pre_restore_` a été créée avant l'écrasement.
 7. [ ] Tester la restauration d'un fichier **corrompu** (tronqué) : message d'erreur clair, **données actuelles intactes**.
+
+---
+
+## 11. Paiements, acomptes et tampon PAYÉE
+
+1. [ ] Créer une facture de **4 900 FCFA** avec le client « Awa » et choisir **Acompte** dans la carte Paiement, puis saisir **1 900 FCFA** (espèces). Finaliser.
+2. [ ] Dans l'**Historique**, la carte affiche le badge **« Acompte · reste 3 000 FCFA »** ; les filtres Paiement retrouvent Payée / Acompte / Impayée.
+3. [ ] Ouvrir le détail : « Payé : 1 900 FCFA », « Reste : 3 000 FCFA ». Toucher **Solder** : le montant 3 000 est prérempli, refuser un montant supérieur, puis enregistrer.
+4. [ ] La facture passe **Payée**, reste 0 FCFA ; le badge **Payée** apparaît dans l'Historique.
+5. [ ] Partager le PDF : le tampon **PAYÉE** est visible. Désactiver l'option dans Réglages → Facture (PDF & images) : le tampon disparaît.
+6. [ ] Exporter le CSV : les colonnes **Payé**, **Reste** et **Statut de paiement** sont correctes.
+7. [ ] Supprimer un paiement (icône corbeille) : confirmation demandée, solde recalculé.
+
+---
+
+## 12. Dettes, encaissement réparti et rappel WhatsApp
+
+1. [ ] Créer deux factures non payées pour un même client ayant un téléphone dans sa fiche (« Moussa », 2 500 et 5 000 FCFA).
+2. [ ] Ouvrir **Stats → Dettes** (ou Réglages → Dettes clients) : total à encaisser 7 500 FCFA, vues **Par client / Par facture**, tri par montant ou ancienneté, filtre **Plus de 30 jours**.
+3. [ ] Toucher **Encaisser** pour Moussa et saisir 3 500 FCFA : l'aperçu de répartition indique quelle facture est soldée et le reste de l'autre. Enregistrer.
+4. [ ] Toucher **ANNULER** dans le message : les soldes des deux factures reviennent exactement à l'état précédent.
+5. [ ] Toucher **Rappel WhatsApp** : le dialogue affiche le message prérempli (client, montant, nombre de factures, références). Toucher **Envoyer sur WhatsApp** : WhatsApp s'ouvre sur la conversation du numéro normalisé `+221…` avec le texte.
+6. [ ] Tester un numéro avec espaces (ex. 77 123 45 67) : le lien doit viser `wa.me/221771234567`.
+7. [ ] Exporter les dettes en CSV et vérifier les accents/clients.
+
+---
+
+## 13. Fiches clients et prix spéciaux
+
+1. [ ] Réglages → **Clients** : modifier une fiche (téléphone, adresse, note), vérifier **Appeler** et **WhatsApp** depuis la fiche.
+2. [ ] Onglet **Prix spéciaux** : choisir un produit et enregistrer par exemple 1 200 FCFA pour « Riz parfumé ».
+3. [ ] Créer une facture pour ce client avec ce produit : l'encart indique **Prix spécial** et le prix 1 200 est prérempli (prioritaire sur le dernier prix et le prix par défaut).
+4. [ ] Modifier le prix dans la feuille d'article : la case **Mémoriser ce prix pour …** apparaît, décochée par défaut ; cochée, elle enregistre le prix spécial après ajout.
+5. [ ] Ajouter un produit sans prix spécial, sans dernier prix et sans prix par défaut : la ligne vaut 1 FCFA avec le badge **Prix à confirmer** ; l'Historique et le bandeau de l'écran **Partage** le signalent.
+6. [ ] Ouvrir la fiche client : **Total dépensé** et **Solde dû** correspondent aux factures ; la facture est cliquable.
+
+---
+
+## 14. Montant en lettres sur le PDF
+
+1. [ ] Réglages → **Facture (PDF & images)** : activer le **montant en lettres**, personnaliser la phrase d'introduction, enregistrer.
+2. [ ] Partager en PDF une facture de 7 500 FCFA : le bloc en lettres est lisible, sans coupure de page, avec la phrase choisie.
+3. [ ] Tester un grand montant (15 000 000 FCFA) : le bloc reste entier, quitte à descendre sur la page suivante.
+4. [ ] Désactiver l'option : le bloc disparaît du PDF suivant.
+
+---
+
+## 15. Accents et caractères spéciaux
+
+1. [ ] Créer un client « Aïssatou Diop » et un article « Riz parfumé » ; vérifier l'affichage dans la création, l'Historique, le détail et la fiche client.
+2. [ ] Partager en PDF puis en PNG/JPG : les accents et caractères spéciaux sont nets et corrects.
+3. [ ] Envoyer le message WhatsApp de partage : le nom et les accents sont corrects.
+4. [ ] Exporter le CSV et l'ouvrir dans Excel/LibreOffice : accents corrects (BOM UTF-8).
+5. [ ] Sauvegarder puis restaurer : accents conservés.
+
+---
+
+## 16. Thème sombre profond et accents
+
+1. [ ] Réglages → **Apparence** : tester les **6 accents** en thème clair puis sombre ; vérifier la lisibilité des montants, badges de paiement, puces et boutons.
+2. [ ] Activer **Sombre profond** : vérifier Accueil, Historique, Détail, Stats, Dettes, Clients, Paiements, Partage et Réglages (aucun texte noir sur fond noir, contrastes corrects).
+3. [ ] Fermer/rouvrir l'application : l'accent et la variante sombre sont conservés.
+4. [ ] Activer « Réduire les animations » dans Android : les transitions, le compteur de montants, la coche de succès et les squelettes deviennent instantanés, sans blocage.
+
+---
+
+## 17. Caméra et galerie (photos produit)
+
+1. [ ] Réglages → **Produits** : ajouter une photo depuis la **caméra** ; accepter la permission, prendre une photo, vérifier l'aperçu et l'enregistrement.
+2. [ ] Modifier le produit et choisir une image depuis la **galerie** ; vérifier la compression et le rendu dans la grille produits.
+3. [ ] Refuser la permission caméra : message clair, aucun plantage, possibilité de choisir la galerie.
+4. [ ] Fermer/rouvrir l'application : la photo est toujours là.
+5. [ ] Sauvegarder en JSON puis restaurer sur un appareil vide : la photo produit revient et s'affiche.
+
+---
+
+## 18. Rappel WhatsApp et partage WhatsApp
+
+1. [ ] Depuis **Dettes**, envoyer un rappel WhatsApp : le texte prérempli correspond au modèle configuré dans Réglages → Paiements (variables {client}, {montant}, {nombre}, {refs}).
+2. [ ] Modifier le modèle dans Réglages → **Paiements**, puis rouvrir le dialogue de rappel : le nouveau texte est utilisé.
+3. [ ] Depuis le détail, **Partager** → « Écrire au client sur WhatsApp » : message facture prérempli si le client a un téléphone ; sinon message clair sans lancement.
+4. [ ] Désinstaller WhatsApp (ou sur un appareil sans WhatsApp) : message d'erreur explicite, pas de blocage.
 
 ---
 

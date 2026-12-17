@@ -291,7 +291,7 @@ class AppColors extends ThemeExtension<AppColors> {
       shadow: deep ? const Color(0xCC000000) : const Color(0x66000000),
       successSoft: deep ? const Color(0xFF0F3D26) : const Color(0xFF14532D),
       warningSoft: deep ? const Color(0xFF4A2A08) : const Color(0xFF78350F),
-      dangerSoft: deep ? const Color(0xFF4C1717) : const Color(0xFF7F1D1D),
+      dangerSoft: deep ? const Color(0xFF3B1212) : const Color(0xFF4C1717),
       statusEnCours: StatusPalette(
         foreground: a.primary,
         background: Color.lerp(a.primaryStrong, const Color(0xFF0B1220), 0.72)!,
@@ -376,7 +376,7 @@ class AppColors extends ThemeExtension<AppColors> {
     shadow: Color(0x66000000),
     successSoft: Color(0xFF14532D),
     warningSoft: Color(0xFF78350F),
-    dangerSoft: Color(0xFF7F1D1D),
+    dangerSoft: Color(0xFF4C1717),
     statusEnCours: StatusPalette(
       foreground: Color(0xFFBFDBFE),
       background: Color(0xFF1E3A8A),

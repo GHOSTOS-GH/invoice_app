@@ -183,7 +183,7 @@ class _NavItem extends StatelessWidget {
                     label,
                     maxLines: 1,
                     style: textTheme.labelSmall?.copyWith(
-                      fontSize: 10,
+                      fontSize: 12,
                       color: selected ? colors.primary : colors.textMuted,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
