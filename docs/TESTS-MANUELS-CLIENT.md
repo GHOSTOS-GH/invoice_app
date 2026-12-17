@@ -67,6 +67,34 @@ d'Android, les versions APK testées et le résultat de chaque étape.
      l'écran de licence reste requis. Activer ensuite avec une clé liée au
      code de demande de cet appareil si la suite du test le nécessite.
 
+## Nouvelles fonctions de la modernisation — contrôles sur téléphone
+
+À dérouler sur l'APK **client** (et, si possible, sur l'APK admin) :
+
+- **Paiements**
+  - [ ] Créer une facture de 4 900 FCFA avec un acompte de 1 900 FCFA : l'Historique affiche « Acompte · reste 3 000 FCFA ». Ouvrir le détail, toucher **Solder**, enregistrer : la facture passe **Payée**, reste 0 FCFA.
+  - [ ] Partager le PDF soldé : le tampon **PAYÉE** est visible (option active). Le désactiver dans Réglages → Facture (PDF & images) puis vérifier qu'il disparaît.
+  - [ ] Refuser un montant supérieur au reste ; supprimer un paiement demande confirmation.
+- **Dettes et rappel WhatsApp**
+  - [ ] Avec deux factures impayées pour un client ayant un téléphone, ouvrir **Dettes** : total, vues Par client / Par facture, tri et filtre Plus de 30 jours sont corrects.
+  - [ ] Encaisser un montant partiel : l'aperçu de répartition est juste, puis **ANNULER** restaure les soldes.
+  - [ ] Toucher **Rappel WhatsApp** puis **Envoyer sur WhatsApp** : WhatsApp s'ouvre sur la conversation du numéro (`+221…`) avec le message prérempli (nom, montant, nombre de factures, références).
+- **Clients et prix spéciaux**
+  - [ ] Réglages → Clients : renseigner téléphone, adresse, note ; tester Appeler et WhatsApp.
+  - [ ] Ajouter un prix spécial (Riz parfumé à 1 200 FCFA), créer une facture pour ce client avec ce produit : l'encart **Prix spécial** s'affiche et 1 200 est prérempli.
+  - [ ] Ajouter un produit sans aucun prix : ligne à 1 FCFA avec le badge **Prix à confirmer** ; l'Historique et le bandeau du **Partage** l'indiquent aussi. Vérifier le **Total dépensé** de la fiche client.
+- **Montant en lettres**
+  - [ ] Réglages → Facture (PDF & images) : activer le montant en lettres, personnaliser la phrase, partager une facture de 7 500 FCFA en PDF : le montant en toutes lettres et la phrase sont lisibles et corrects.
+- **Accents et caractères spéciaux**
+  - [ ] Client « Aïssatou Diop », article « Riz parfumé » : PDF, PNG/JPG, WhatsApp, fiche client et CSV (Excel/LibreOffice) affichent correctement les accents ; sauvegarde/restauration les conserve.
+- **Thème sombre profond et accents**
+  - [ ] Réglages → Apparence : tester les 6 accents en clair et en sombre, puis **Sombre profond**. Vérifier la lisibilité des badges de paiement, puces et boutons sur Accueil, Historique, Détail, Stats, Dettes, Clients et Partage. Le choix persiste au redémarrage.
+  - [ ] Activer « Réduire les animations » dans Android : les transitions et compteurs deviennent instantanés, sans blocage.
+- **Caméra et galerie**
+  - [ ] Réglages → Produits : ajouter une photo depuis la **caméra** puis depuis la **galerie**, vérifier l'aperçu et la compression, la persistance après redémarrage, puis la sauvegarde/restauration de l'image.
+- **Tutoriel client**
+  - [ ] Vérifier que le Guide d'utilisation contient les pages **Paiements**, **Dettes**, **Clients** et **Montant en lettres**, et que la page Sécurité et licence mentionne la licence et le mode démo.
+
 ## Limites à noter
 
 L'effacement des données ou une désinstallation peut réinitialiser le temps de

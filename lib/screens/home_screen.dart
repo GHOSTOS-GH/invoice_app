@@ -771,7 +771,7 @@ class _Shortcut extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: colors.textBody,
-                    fontSize: 11,
+                    fontSize: 12,
                   ),
             ),
           ],

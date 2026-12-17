@@ -17,7 +17,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:invoice_app/main.dart' show InvoiceApp;
 import 'package:invoice_app/config/edition.dart';
 import 'package:invoice_app/models/invoice.dart';
+import 'package:invoice_app/screens/client_detail_screen.dart';
+import 'package:invoice_app/screens/clients_screen.dart';
+import 'package:invoice_app/screens/debts_screen.dart';
 import 'package:invoice_app/screens/history_screen.dart';
+import 'package:invoice_app/screens/home_screen.dart';
 import 'package:invoice_app/screens/invoice_detail_screen.dart';
 import 'package:invoice_app/screens/login_screen.dart';
 import 'package:invoice_app/screens/new_invoice_screen.dart';
@@ -27,6 +31,7 @@ import 'package:invoice_app/screens/settings/appearance_page.dart';
 import 'package:invoice_app/screens/settings/document_page.dart';
 import 'package:invoice_app/screens/settings/help_contact_page.dart';
 import 'package:invoice_app/screens/settings/license_page.dart';
+import 'package:invoice_app/screens/settings/payments_page.dart';
 import 'package:invoice_app/screens/share_invoice_screen.dart';
 import 'package:invoice_app/models/document_settings.dart';
 import 'package:invoice_app/services/invoice_image_service.dart';
@@ -71,7 +76,8 @@ String _invoiceJson() {
     "status": "enLivraison",
     "notes": "Livraison prévue lundi matin",
     "discount": 1000,
-    "taxRate": 5
+    "taxRate": 5,
+    "payments": []
   },
   {
     "id": "20261001101500",
@@ -210,6 +216,21 @@ bool _isButtonInternalInkWell(Element element) {
   return found;
 }
 
+/// Vrai si [element] est la case interne d'une ligne ou d'une carte cliquable
+/// (la zone tactile réelle est la ligne / la carte, vérifiée séparément).
+bool _isCheckboxInsideTapArea(Element element) {
+  var found = false;
+  element.visitAncestorElements((ancestor) {
+    final widget = ancestor.widget;
+    if (widget is ListTile || widget is InkWell) {
+      found = true;
+      return false;
+    }
+    return true;
+  });
+  return found;
+}
+
 void _expectTapTargets(WidgetTester tester, String screenName) {
   final finders = <Finder>[
     find.byType(InkWell),
@@ -225,10 +246,14 @@ void _expectTapTargets(WidgetTester tester, String screenName) {
   for (var f = 0; f < finders.length; f++) {
     final finder = finders[f];
     final skipButtonInternals = f == 0; // premier finder = InkWell
+    final skipCheckboxInternals = f == finders.length - 1; // Checkbox
     final elements = finder.evaluate().toList();
     for (var i = 0; i < elements.length; i++) {
       final element = elements[i];
       if (skipButtonInternals && _isButtonInternalInkWell(element)) {
+        continue;
+      }
+      if (skipCheckboxInternals && _isCheckboxInsideTapArea(element)) {
         continue;
       }
       final renderObject = element.renderObject;
@@ -312,12 +337,44 @@ void main() {
       );
     });
 
+    testWidgets('Accueil', (tester) async {
+      await _walk(
+        tester,
+        'Accueil',
+        HomeScreen(
+          onNewInvoice: () {},
+          onOpenSettings: () {},
+          onOpenHistory: (_) {},
+        ),
+      );
+    });
+
     testWidgets('Historique', (tester) async {
       await _walk(
         tester,
         'Historique',
         HistoryScreen(onInvoiceUpdated: () {}),
       );
+    });
+
+    testWidgets('Clients', (tester) async {
+      await _walk(tester, 'Clients', const ClientsScreen());
+    });
+
+    testWidgets('Fiche client', (tester) async {
+      await _walk(
+        tester,
+        'Fiche client',
+        const ClientDetailScreen(clientName: 'Aïssatou Diop'),
+      );
+    });
+
+    testWidgets('Dettes', (tester) async {
+      await _walk(tester, 'Dettes', const DebtsScreen());
+    });
+
+    testWidgets('Paiements (réglages)', (tester) async {
+      await _walk(tester, 'Paiements', const PaymentsSettingsPage());
     });
 
     testWidgets('Statistiques', (tester) async {

@@ -24,7 +24,13 @@ class StatusBadge extends StatelessWidget {
     final palette = statusStyle(context, status);
     final textTheme = Theme.of(context).textTheme;
 
-    return Container(
+    final spoken =
+        'Facture ${status.label.toLowerCase()}${count != null ? ', $count' : ''}';
+
+    return Semantics(
+      label: spoken,
+      excludeSemantics: true,
+      child: Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 10,
         vertical: compact ? 3 : 5,
@@ -77,6 +83,7 @@ class StatusBadge extends StatelessWidget {
             ),
           ],
         ],
+      ),
       ),
     );
   }

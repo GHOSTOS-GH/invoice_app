@@ -27,42 +27,51 @@ class PaymentStatusBadge extends StatelessWidget {
     final Color foreground;
     final Color background;
     final String label;
+    final String spoken;
     switch (status) {
       case PaymentStatus.paid:
         foreground = colors.success;
         background = colors.successSoft;
         label = 'Payée';
+        spoken = 'Facture payée';
         break;
       case PaymentStatus.partial:
         foreground = colors.warning;
         background = colors.warningSoft;
         label = 'Acompte · reste ${formatCurrency(invoice.balance)}';
+        spoken = 'Facture avec acompte, reste '
+            '${formatCurrencySpoken(invoice.balance)}';
         break;
       case PaymentStatus.unpaid:
         foreground = colors.danger;
         background = colors.dangerSoft;
         label = 'Impayée';
+        spoken = 'Facture impayée';
         break;
       case PaymentStatus.untracked:
         return const SizedBox.shrink();
     }
 
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 8 : 10,
-        vertical: compact ? 3 : 5,
-      ),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: textTheme.labelSmall?.copyWith(
-          color: foreground,
-          fontWeight: FontWeight.w700,
+    return Semantics(
+      label: spoken,
+      excludeSemantics: true,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 10,
+          vertical: compact ? 3 : 5,
+        ),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: textTheme.labelSmall?.copyWith(
+            color: foreground,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     );
@@ -86,9 +95,12 @@ class ProvisionalBadge extends StatelessWidget {
     final content = Container(
       constraints: onTap == null
           ? null
-          : const BoxConstraints(minHeight: 32, minWidth: 48),
+          : const BoxConstraints(minHeight: 48, minWidth: 48),
       alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: EdgeInsets.symmetric(
+        horizontal: onTap == null ? 8 : 10,
+        vertical: onTap == null ? 4 : 6,
+      ),
       decoration: BoxDecoration(
         color: colors.warningSoft,
         borderRadius: BorderRadius.circular(999),
@@ -102,11 +114,17 @@ class ProvisionalBadge extends StatelessWidget {
             ),
       ),
     );
-    if (onTap == null) return content;
+    final badge = Semantics(
+      label: 'Prix à confirmer',
+      button: onTap != null,
+      excludeSemantics: true,
+      child: content,
+    );
+    if (onTap == null) return badge;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
-      child: content,
+      child: badge,
     );
   }
 }

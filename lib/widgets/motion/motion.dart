@@ -23,7 +23,7 @@ class FadeSlideIn extends StatefulWidget {
     super.key,
     required this.child,
     this.index = 0,
-    this.duration = const Duration(milliseconds: 320),
+    this.duration = const Duration(milliseconds: 280),
     this.offset = 14,
   });
 
@@ -34,12 +34,30 @@ class FadeSlideIn extends StatefulWidget {
 class _FadeSlideInState extends State<FadeSlideIn>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  late final Duration _delay;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration);
-    _controller.forward();
+    _delay = Duration(milliseconds: 40 * widget.index.clamp(0, 8));
+    // Durée totale (délai de cascade compris) plafonnée à 600 ms.
+    _controller = AnimationController(
+      vsync: this,
+      duration: _delay + widget.duration,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 1;
+    } else if (!_started) {
+      _started = true;
+      _controller.forward();
+    }
   }
 
   @override
@@ -51,12 +69,11 @@ class _FadeSlideInState extends State<FadeSlideIn>
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) return widget.child;
-    final delay = Duration(milliseconds: 40 * widget.index.clamp(0, 8));
+    final totalMs = (_delay + widget.duration).inMilliseconds;
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
-        final t = ((_controller.value * widget.duration.inMilliseconds -
-                    delay.inMilliseconds) /
+        final t = ((_controller.value * totalMs - _delay.inMilliseconds) /
                 widget.duration.inMilliseconds)
             .clamp(0.0, 1.0);
         final eased = Curves.easeOutCubic.transform(t);
@@ -103,6 +120,7 @@ class _AnimatedAmountState extends State<AnimatedAmount>
   late final AnimationController _controller;
   late int _from;
   late int _to;
+  bool _started = false;
 
   @override
   void initState() {
@@ -111,8 +129,20 @@ class _AnimatedAmountState extends State<AnimatedAmount>
     _to = widget.amount;
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 600),
-    )..forward();
+      duration: kMotionAmount,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 1;
+    } else if (!_started) {
+      _started = true;
+      _controller.forward();
+    }
   }
 
   @override
@@ -121,7 +151,13 @@ class _AnimatedAmountState extends State<AnimatedAmount>
     if (oldWidget.amount != widget.amount) {
       _from = oldWidget.amount;
       _to = widget.amount;
-      _controller.forward(from: 0);
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.stop();
+        _controller.value = 1;
+      } else {
+        _started = true;
+        _controller.forward(from: 0);
+      }
     }
   }
 
@@ -161,28 +197,35 @@ class _AnimatedAmountState extends State<AnimatedAmount>
     final disable = MediaQuery.disableAnimationsOf(context);
     String label(int v) =>
         widget.showCurrency ? formatCurrency(v) : formatNumber(v);
-    if (disable) {
-      return Text(
-        label(_to),
-        textAlign: widget.textAlign,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-      );
-    }
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final t = Curves.easeOutCubic.transform(_controller.value);
-        final current = (_from + (_to - _from) * t).round();
-        return Text(
-          label(current),
-          textAlign: widget.textAlign,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: style,
-        );
-      },
+    final spoken = widget.showCurrency
+        ? formatCurrencySpoken(_to)
+        : formatNumberSpoken(_to);
+    final Widget content = disable
+        ? Text(
+            label(_to),
+            textAlign: widget.textAlign,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          )
+        : AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final t = Curves.easeOutCubic.transform(_controller.value);
+              final current = (_from + (_to - _from) * t).round();
+              return Text(
+                label(current),
+                textAlign: widget.textAlign,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              );
+            },
+          );
+    return Semantics(
+      label: spoken,
+      excludeSemantics: true,
+      child: content,
     );
   }
 }
@@ -254,18 +297,40 @@ class SuccessCheck extends StatefulWidget {
 class _SuccessCheckState extends State<SuccessCheck>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  bool _started = false;
+  bool _notified = false;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 700),
+      duration: kMotionSuccess,
     );
     _controller.addStatusListener((status) {
-      if (status == AnimationStatus.completed) widget.onCompleted?.call();
+      if (status == AnimationStatus.completed) {
+        _notified = true;
+        widget.onCompleted?.call();
+      }
     });
-    _controller.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 1;
+      if (!_notified) {
+        _notified = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onCompleted?.call();
+        });
+      }
+    } else if (!_started) {
+      _started = true;
+      _controller.forward();
+    }
   }
 
   @override
@@ -368,8 +433,18 @@ class _ShimmerBoxState extends State<ShimmerBox>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
+      duration: kMotionShimmer,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      if (_controller.isAnimating) _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override
@@ -417,7 +492,8 @@ class _ShimmerBoxState extends State<ShimmerBox>
 
 /// Espacement standard des animations (documentation / tests).
 const Duration kMotionAmount = Duration(milliseconds: 600);
-const Duration kMotionSuccess = Duration(milliseconds: 700);
+const Duration kMotionSuccess = Duration(milliseconds: 600);
+const Duration kMotionShimmer = Duration(milliseconds: 600);
 const int kMotionCascadeStepMs = 40;
 const int kMotionCascadeCap = 8;
 const double kMinMotionTapTarget = kMinTapTarget;

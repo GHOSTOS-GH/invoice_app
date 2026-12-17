@@ -288,7 +288,7 @@ class _AuthCheckerState extends State<AuthChecker> {
           documentSettingsService: _documentSettingsService,
         );
       case AppGateDestination.tutorial:
-        return TutorialScreen(onCompleted: _checkAuth);
+        return TutorialScreen(onCompleted: _checkAuth, edition: _edition);
     }
   }
 

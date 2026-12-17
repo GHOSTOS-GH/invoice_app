@@ -22,3 +22,10 @@ String formatNumber(int v, {String sep = _defaultThousandsSeparator}) {
 /// Formate [v] en FCFA : « 1 250 000 FCFA » (séparateur insécable).
 String formatCurrency(int v, {String sep = _defaultThousandsSeparator}) =>
     '${formatNumber(v, sep: sep)} FCFA';
+
+/// Formate [v] pour une lecture vocale : « 7 700 francs CFA ».
+String formatCurrencySpoken(int v) =>
+    '${formatNumber(v, sep: ' ')} ${v.abs() == 1 ? 'franc' : 'francs'} CFA';
+
+/// Formate un nombre pour une lecture vocale : « 7 700 ».
+String formatNumberSpoken(int v) => formatNumber(v, sep: ' ');

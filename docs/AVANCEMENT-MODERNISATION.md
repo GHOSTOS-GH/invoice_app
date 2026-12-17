@@ -30,7 +30,7 @@
 | P2 | L2 Navigation et Accueil | Nouvelle navigation, écran d'accueil | [x] |
 | P2 | L3 Création/Historique/Détail | Refonte des trois écrans | [x] |
 | P2 | L4 Stats/Réglages/Partage/PDF | Refonte des écrans restants | [x] |
-| P3 | Recette | Recette complète et validation | [ ] |
+| P3 | Recette | Recette complète et validation | [x] |
 
 ## Journal
 
@@ -105,6 +105,47 @@
     Android non modifiée.
   - Git : fusion `--no-ff` dans `main`, tag `v3.1.2-design`, `main`, tags et
     branche poussés sur `origin`.
+- **2026-12-17 — P3 Recette finale** :
+  - Accessibilité : boutons-icônes (tooltip/Semantics sur 12 écrans),
+    libellés vocaux des montants et statuts, cibles ≥ 48 dp étendues
+    (badges, puces, barre pilule), contraste AA 6 accents × 3 thèmes sur les
+    nouveaux composants, 320 dp / 1.3 étendu (Accueil, Clients, Fiche client,
+    Dettes, Paiements, Partage, Réglages, Apparence). Défauts AA corrigés :
+    puce bleu clair 4,37 → `primaryStrong` en clair ; `danger` sur
+    `dangerSoft` sombre 3,62 → fonds `#4C1717` / `#3B1212`.
+  - Mouvement : `disableAnimations` désactive tout, durées ≤ 600 ms, aucun
+    Timer/contrôleur orphelin (3 cycles ouverture/fermeture + démontages en
+    pleine animation). Défaut corrigé : cascade `FadeSlideIn` bloquée à
+    opacité 0 pour les index ≥ 7 (durée totale = délai + animation ≤ 600 ms).
+  - Performance (`test/performance_m3_test.dart`, `debugPrint`) : PDF 10
+    articles **685 ms** (vs P2 1 467 ms : −53 % ; vs P1 1 320 ms : −48 %) ;
+    Historique 1 000 factures : ouverture **2 398 ms**, défilement **804 ms**,
+    détail **1 070 ms** (nouvelles références en VM de test debug). Aucune
+    régression.
+  - Migration globale (`test/migration_globale_test.dart`) : anciennes
+    factures sans paiements, produits sans prix par défaut, réglages sans
+    nouveaux champs et ancienne sauvegarde v2 s'ouvrent, se restaurent et
+    affichent les mêmes totaux (7 500 FCFA).
+  - E2E widget deux éditions (`test/recette_finale_e2e_test.dart`) : acompte
+    1 900 sur 4 900 → badges Historique/Dettes → Solder 3 000 → PDF tampon
+    PAYÉE → Dettes mises à jour → fiche client 4 900 → rappel WhatsApp
+    (`wa.me/221760000000`) ; prix spécial 1 200 prioritaire → prix à confirmer
+    → bandeau partagé.
+  - Tutoriel adapté à l'édition (pages Paiements, Dettes, Clients, Montant en
+    lettres, Apparence) ; `test/tutoriel_m3_test.dart`.
+  - Documentation : `README.md`, `docs/TESTS-MANUELS.md`,
+    `docs/TESTS-MANUELS-CLIENT.md`, `docs/CHANGELOG-modernisation.md`.
+  - Analyse : `dart analyze lib test` = code 0, **0 erreur, 0 avertissement**,
+    104 infos de dépréciation SDK 3.50.2 (hors cible 3.44.0).
+  - Tests : **405 tests, tous verts** (`flutter test --no-pub --concurrency=1`,
+    passage complet 5 min 16 s).
+  - Greps : 0 `print(`, 0 `withOpacity`, 0 `pw.Page(`, 0 couleur en dur hors
+    `lib/theme` et `PdfColor`.
+  - Builds de contrôle admin puis client : **échec attendu** dans cet
+    environnement (Flutter 3.50.2 exige Gradle ≥ 9.3.1 ; projet cible 3.44.0,
+    Gradle 8.14.0 / AGP 8.11.1). Configuration Android non modifiée.
+  - Git : fusion `--no-ff` dans `main`, tag `v3.1.0-modernisation`, push
+    `main`, tags et branche `feature/m3-recette`.
 - **2026-12-15 — P1 FIN** :
   - Analyse : aucun problème hors dépréciations SDK 3.50 (104 infos) et
     `tools/keygen` (13 erreurs préexistantes).
