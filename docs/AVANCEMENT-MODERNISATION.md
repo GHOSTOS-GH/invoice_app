@@ -227,5 +227,9 @@
     passage complet 8 min 37 s) : 405 avant + 42 nouveaux tests.
   - Greps : 0 `print(`, 0 `withOpacity`, 0 `pw.Page(`, couleurs en dur
     uniquement dans `lib/theme/app_colors.dart`.
-  - Résultats du build de contrôle consignés dans le rapport final et
-    `docs/CHANGELOG-modernisation.md`.
+  - Build de contrôle : **échec avant compilation** avec la commande documentée
+    (`flutter config --jdk-dir "C:/Program Files/Java/jdk-24"` puis
+    `flutter build apk --release`) car `C:/Program Files/Java/jdk-24` est absent
+    de la machine (`ERROR: JAVA_HOME is set to an invalid directory`). Aucun APK
+    produit ; configuration Android non modifiée par le build.
+  - Conforme à la consigne : un seul essai de build avec la commande documentée.

@@ -323,6 +323,13 @@ cette dépendance sont documentés dans `docs/DEPENDANCES.md`.
   (405 avant + 42 nouveaux tests).
 - Greps : 0 `print(`, 0 `withOpacity`, 0 `pw.Page(`, couleurs en dur uniquement
   dans `lib/theme/app_colors.dart`.
+- Build de contrôle : **échec avant compilation** avec la commande documentée
+  (`flutter config --jdk-dir "C:/Program Files/Java/jdk-24"` puis
+  `flutter build apk --release`) : `ERROR: JAVA_HOME is set to an invalid
+  directory: C:/Program Files/Java/jdk-24` (dossier absent de la machine au
+  moment du contrôle ; seuls JDK 21 et un lien `latest` cassé sont présents).
+  Aucun APK produit, aucune configuration Android modifiée ; le build reste à
+  refaire sur la machine avec un JDK valide.
 
 ## Non vérifiable sans téléphone — ajustements
 
