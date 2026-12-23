@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import '../services/client_service.dart';
 import '../services/history_service.dart';
 import '../services/invoice_repository.dart';
+import '../services/manual_debt_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../utils/formatters.dart';
 import '../utils/text_utils.dart';
+import '../widgets/floating_pill_nav.dart';
 import '../widgets/ui/ui.dart';
 import 'client_detail_screen.dart';
 import 'settings_screen.dart';
@@ -43,6 +45,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
   final InvoiceRepository _repository = InvoiceRepository();
   final TextEditingController _searchController = TextEditingController();
   final ClientService _clientService = ClientService.instance;
+  final ManualDebtService _manualService = ManualDebtService.instance;
   String _query = '';
   bool _loading = true;
 
@@ -51,6 +54,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
     super.initState();
     _repository.addListener(_onChanged);
     _clientService.addListener(_onChanged);
+    _manualService.addListener(_onChanged);
     _searchController.addListener(_onSearch);
     _load();
   }
@@ -59,6 +63,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
   void dispose() {
     _repository.removeListener(_onChanged);
     _clientService.removeListener(_onChanged);
+    _manualService.removeListener(_onChanged);
     _searchController.removeListener(_onSearch);
     _searchController.dispose();
     super.dispose();
@@ -75,6 +80,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
   Future<void> _load() async {
     await _repository.load();
     if (!_clientService.isLoaded) await _clientService.load();
+    await _manualService.load();
     await HistoryService().getClientNames();
     if (!mounted) return;
     setState(() => _loading = false);
@@ -91,6 +97,12 @@ class _ClientsScreenState extends State<ClientsScreen> {
       if (key.isEmpty || key == normalizeKey('Client inconnu')) continue;
       names.putIfAbsent(key, () => invoice.clientName.trim());
     }
+    for (final debt in _manualService.debts) {
+      final key = normalizeKey(debt.clientName);
+      if (key.isNotEmpty) {
+        names.putIfAbsent(key, () => debt.clientName.trim());
+      }
+    }
     for (final name in HistoryService().cachedClientNames) {
       final key = normalizeKey(name);
       if (key.isNotEmpty) names.putIfAbsent(key, () => name.trim());
@@ -103,9 +115,13 @@ class _ClientsScreenState extends State<ClientsScreen> {
           .where((inv) => normalizeKey(inv.clientName) == entry.key)
           .toList();
       final spent = invoices.fold<int>(0, (s, inv) => s + inv.payableTotal);
+      final manualDebt = _manualService.debts
+          .where((debt) => normalizeKey(debt.clientName) == entry.key)
+          .fold<int>(0, (s, debt) => s + debt.balance);
       final debt = invoices
-          .where((inv) => inv.isPaymentTracked)
-          .fold<int>(0, (s, inv) => s + inv.balance);
+              .where((inv) => inv.isPaymentTracked)
+              .fold<int>(0, (s, inv) => s + inv.balance) +
+          manualDebt;
       rows.add(
         _ClientRow(
           name: fiche?.name ?? entry.value,
@@ -196,7 +212,12 @@ class _ClientsScreenState extends State<ClientsScreen> {
                               'Les clients apparaissent dès la première facture.',
                         )
                       : ListView.separated(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          padding: EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            AppSpacing.lg,
+                            AppSpacing.lg,
+                            floatingNavBottomInset(context),
+                          ),
                           itemCount: rows.length,
                           separatorBuilder: (_, __) =>
                               const SizedBox(height: AppSpacing.md),

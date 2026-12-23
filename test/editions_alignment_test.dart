@@ -1,5 +1,5 @@
-// Vérifie que les quatre alignements (catégories, photo produit, annulation
-// de statut, nombre d'articles) sont actifs dans les deux éditions.
+// Vérifie que les quatre alignements (catégories, photo produit, confirmation
+// de statut, nombre d'unités) sont actifs dans les deux éditions.
 
 import 'dart:convert';
 import 'dart:io';
@@ -230,7 +230,7 @@ void main() {
       });
 
       testWidgets(
-          'le nombre d’articles s’affiche au singulier et au pluriel sans débordement',
+          'le nombre d’unités s’affiche au singulier et au pluriel sans débordement',
           (tester) async {
         tester.view.physicalSize = const Size(320, 800);
         tester.view.devicePixelRatio = 1;
@@ -257,13 +257,13 @@ void main() {
         );
         await _pumpHistory(tester);
 
-        expect(find.text('1 article'), findsOneWidget);
-        expect(find.text('3 articles'), findsOneWidget);
+        expect(find.text('1 unité'), findsOneWidget);
+        expect(find.text('3 unités'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
 
       testWidgets(
-          'ANNULER restaure le dernier statut et persiste sans mélanger deux glissements',
+          'Annuler n’applique rien, Confirmer persiste sans mélanger deux glissements',
           (tester) async {
         tester.view.physicalSize = const Size(430, 1000);
         tester.view.devicePixelRatio = 1;
@@ -285,7 +285,7 @@ void main() {
         );
         await _pumpHistory(tester);
 
-        Future<void> swipe(String id) async {
+        Future<void> swipe(String id, {required bool confirm}) async {
           final card = find.byKey(Key('swipe_$id'));
           await tester.ensureVisible(card);
           await tester.drag(card, const Offset(500, 0));
@@ -294,35 +294,41 @@ void main() {
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 10)),
           );
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(find.byType(AlertDialog), findsOneWidget);
+          await tester.tap(find.text(confirm ? 'Confirmer' : 'Annuler'));
+          await tester.pumpAndSettle();
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
           for (var frame = 0; frame < 5; frame++) {
             await tester.pump(const Duration(milliseconds: 100));
           }
         }
 
-        await swipe('alpha');
+        await swipe('alpha', confirm: true);
         expect(
           repository.invoices
               .singleWhere((invoice) => invoice.id == 'alpha')
               .status,
           InvoiceStatus.enLivraison,
         );
-        expect(find.text('ANNULER'), findsOneWidget);
+        expect(find.text('ANNULER'), findsNothing);
 
-        await swipe('beta');
-        expect(find.byType(SnackBar), findsOneWidget);
-        expect(find.text('ANNULER'), findsOneWidget);
-
-        await tester.tap(find.text('ANNULER'));
-        await tester.pumpAndSettle();
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-
+        await swipe('beta', confirm: false);
         expect(
           repository.invoices
               .singleWhere((invoice) => invoice.id == 'beta')
               .status,
           InvoiceStatus.enCours,
+        );
+        await swipe('beta', confirm: true);
+
+        expect(
+          repository.invoices
+              .singleWhere((invoice) => invoice.id == 'beta')
+              .status,
+          InvoiceStatus.enLivraison,
         );
         expect(
           repository.invoices
@@ -337,7 +343,7 @@ void main() {
         final storedBeta = stored.firstWhere(
           (entry) => (entry as Map<String, dynamic>)['id'] == 'beta',
         ) as Map<String, dynamic>;
-        expect(storedBeta['status'], InvoiceStatus.enCours.name);
+        expect(storedBeta['status'], InvoiceStatus.enLivraison.name);
       });
     });
   }

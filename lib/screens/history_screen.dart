@@ -17,6 +17,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../state/history_filter_request.dart';
+import '../widgets/floating_pill_nav.dart';
 import '../widgets/invoice_compact_card.dart';
 import '../widgets/motion/motion.dart';
 import '../widgets/skeleton_loader.dart';
@@ -624,6 +625,8 @@ class HistoryScreenState extends State<HistoryScreen>
       builder: (_) => _HistoryOptionsSheet(
         currentSort: _currentSort,
         filteredCount: _filteredInvoices.length,
+        paymentFilter: _paymentFilter,
+        onlyProvisional: _onlyProvisional,
         onSort: (option) {
           if (!mounted) return;
           setState(() {
@@ -631,6 +634,14 @@ class HistoryScreenState extends State<HistoryScreen>
             _filteredInvoices = _applyFilters();
             _displayedCount = 50;
           });
+        },
+        onPaymentFilter: (filter) {
+          if (!mounted) return;
+          _setPaymentFilter(filter);
+        },
+        onProvisionalFilter: () {
+          if (!mounted) return;
+          _toggleProvisionalFilter();
         },
         onExportCsv: _exportFilteredCsv,
         onOpenDebts: _openDebts,
@@ -787,49 +798,6 @@ class HistoryScreenState extends State<HistoryScreen>
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                AppChip(
-                  label: 'Tout',
-                  selected: _paymentFilter == PaymentFilter.all,
-                  onSelected: (_) => _setPaymentFilter(PaymentFilter.all),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                AppChip(
-                  label: 'Impayées',
-                  selected: _paymentFilter == PaymentFilter.unpaid,
-                  onSelected: (_) => _setPaymentFilter(PaymentFilter.unpaid),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                AppChip(
-                  label: 'Acompte',
-                  selected: _paymentFilter == PaymentFilter.partial,
-                  onSelected: (_) => _setPaymentFilter(PaymentFilter.partial),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                AppChip(
-                  label: 'Payées',
-                  selected: _paymentFilter == PaymentFilter.paid,
-                  onSelected: (_) => _setPaymentFilter(PaymentFilter.paid),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                AppChip(
-                  label: 'Non suivies',
-                  selected: _paymentFilter == PaymentFilter.untracked,
-                  onSelected: (_) => _setPaymentFilter(PaymentFilter.untracked),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                AppChip(
-                  label: 'Prix à confirmer',
-                  selected: _onlyProvisional,
-                  onSelected: (_) => _toggleProvisionalFilter(),
-                ),
-              ],
-            ),
-          ),
           if (_untrackedCount > 0 && _paymentFilter != PaymentFilter.untracked) ...[
             const SizedBox(height: AppSpacing.sm),
             InkWell(
@@ -935,7 +903,12 @@ class HistoryScreenState extends State<HistoryScreen>
       child: ListView.separated(
         controller: _scrollController,
         cacheExtent: 1800,
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          floatingNavBottomInset(context),
+        ),
         itemCount: (_displayedCount < _filteredInvoices.length)
             ? _displayedCount + 1
             : _filteredInvoices.length,
@@ -1009,43 +982,15 @@ class HistoryScreenState extends State<HistoryScreen>
     return Dismissible(
       key: Key('swipe_${invoice.id}'),
       confirmDismiss: (direction) async {
-        if (direction == DismissDirection.startToEnd) {
-          // Gauche → Droite : statut avance
-          InvoiceStatus newStatus;
-          switch (invoice.status) {
-            case InvoiceStatus.enCours:
-              newStatus = InvoiceStatus.enLivraison;
-              break;
-            case InvoiceStatus.enLivraison:
-              newStatus = InvoiceStatus.livree;
-              break;
-            case InvoiceStatus.livree:
-              newStatus = InvoiceStatus.archivee;
-              break;
-            case InvoiceStatus.archivee:
-              return false; // Ne rien faire si archivée
-          }
-          await _updateInvoiceStatus(invoice, newStatus);
-          return false; // Ne pas supprimer la carte
-        } else {
-          // Droite → Gauche : statut recule
-          InvoiceStatus newStatus;
-          switch (invoice.status) {
-            case InvoiceStatus.livree:
-              newStatus = InvoiceStatus.enLivraison;
-              break;
-            case InvoiceStatus.enLivraison:
-              newStatus = InvoiceStatus.enCours;
-              break;
-            case InvoiceStatus.enCours:
-              return false; // Déjà au minimum
-            case InvoiceStatus.archivee:
-              newStatus = InvoiceStatus.livree;
-              break;
-          }
-          await _updateInvoiceStatus(invoice, newStatus);
-          return false; // Ne pas supprimer la carte
-        }
+        final newStatus = _statusAfterSwipe(
+          invoice.status,
+          forward: direction == DismissDirection.startToEnd,
+        );
+        if (newStatus == null) return false;
+        final confirmed = await _confirmStatusChange(invoice, newStatus);
+        if (confirmed != true || !mounted) return false;
+        await _updateInvoiceStatus(invoice, newStatus);
+        return false; // Mise à jour sur place : la carte ne disparaît pas.
       },
       background: Container(
         alignment: Alignment.centerLeft,
@@ -1098,26 +1043,74 @@ class HistoryScreenState extends State<HistoryScreen>
     );
   }
 
+  InvoiceStatus? _statusAfterSwipe(
+    InvoiceStatus current, {
+    required bool forward,
+  }) {
+    if (forward) {
+      return switch (current) {
+        InvoiceStatus.enCours => InvoiceStatus.enLivraison,
+        InvoiceStatus.enLivraison => InvoiceStatus.livree,
+        InvoiceStatus.livree => InvoiceStatus.archivee,
+        InvoiceStatus.archivee => null,
+      };
+    }
+    return switch (current) {
+      InvoiceStatus.livree => InvoiceStatus.enLivraison,
+      InvoiceStatus.enLivraison => InvoiceStatus.enCours,
+      InvoiceStatus.enCours => null,
+      InvoiceStatus.archivee => InvoiceStatus.livree,
+    };
+  }
+
+  /// Confirmation compacte AVANT d'appliquer le changement de statut par
+  /// glissement. Toucher à l'extérieur ou Annuler renvoie false/null.
+  Future<bool?> _confirmStatusChange(
+    Invoice invoice,
+    InvoiceStatus newStatus,
+  ) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        title: Text(
+          'Marquer cette facture comme ${newStatus.label.toLowerCase()} ?',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(invoice.clientName),
+            const SizedBox(height: AppSpacing.xs),
+            AmountText(
+              invoice.payableTotal,
+              size: AmountSize.medium,
+              color: AppColors.of(dialogContext).textStrong,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Confirmer'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _updateInvoiceStatus(
     Invoice invoice,
     InvoiceStatus newStatus,
   ) async {
     final updatedInvoice = invoice.copyWith(status: newStatus);
     await _repository.update(updatedInvoice);
-    if (!mounted) return;
-    widget.onInvoiceUpdated();
-    if (!mounted) return;
-    AppSnack.neutral(
-      context,
-      '${invoice.clientName} → ${newStatus.label}',
-      actionLabel: 'ANNULER',
-      onAction: () => unawaited(_restoreInvoiceStatus(invoice)),
-      duration: const Duration(seconds: 5),
-    );
-  }
-
-  Future<void> _restoreInvoiceStatus(Invoice previousInvoice) async {
-    await _repository.update(previousInvoice);
     if (!mounted) return;
     widget.onInvoiceUpdated();
   }
@@ -1286,7 +1279,11 @@ class _PeriodChip extends StatelessWidget {
 class _HistoryOptionsSheet extends StatelessWidget {
   final SortOption currentSort;
   final int filteredCount;
+  final PaymentFilter paymentFilter;
+  final bool onlyProvisional;
   final ValueChanged<SortOption> onSort;
+  final ValueChanged<PaymentFilter> onPaymentFilter;
+  final VoidCallback onProvisionalFilter;
   final VoidCallback onExportCsv;
   final VoidCallback onOpenDebts;
   final VoidCallback onResetFilters;
@@ -1294,7 +1291,11 @@ class _HistoryOptionsSheet extends StatelessWidget {
   const _HistoryOptionsSheet({
     required this.currentSort,
     required this.filteredCount,
+    required this.paymentFilter,
+    required this.onlyProvisional,
     required this.onSort,
+    required this.onPaymentFilter,
+    required this.onProvisionalFilter,
     required this.onExportCsv,
     required this.onOpenDebts,
     required this.onResetFilters,
@@ -1337,6 +1338,53 @@ class _HistoryOptionsSheet extends StatelessWidget {
                 : null,
             onTap: () {
               onSort(entry.key);
+              Navigator.pop(context);
+            },
+          ),
+        Divider(color: colors.border),
+        const SectionHeader(
+          title: 'Filtrer par paiement',
+          icon: Icons.filter_alt_outlined,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        for (final option in <({
+          String label,
+          PaymentFilter? payment,
+          bool provisional,
+        })>[
+          (label: 'Tout', payment: PaymentFilter.all, provisional: false),
+          (label: 'Impayées', payment: PaymentFilter.unpaid, provisional: false),
+          (label: 'Acompte', payment: PaymentFilter.partial, provisional: false),
+          (label: 'Payées', payment: PaymentFilter.paid, provisional: false),
+          (
+            label: 'Non suivies',
+            payment: PaymentFilter.untracked,
+            provisional: false,
+          ),
+          (
+            label: 'Prix à confirmer',
+            payment: null,
+            provisional: true,
+          ),
+        ])
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            minVerticalPadding: AppSpacing.xs,
+            title: Text(option.label),
+            trailing: (option.provisional
+                    ? onlyProvisional
+                    : (option.payment == PaymentFilter.all
+                        ? paymentFilter == PaymentFilter.all &&
+                            !onlyProvisional
+                        : paymentFilter == option.payment))
+                ? Icon(Icons.check, color: colors.primary)
+                : null,
+            onTap: () {
+              if (option.provisional) {
+                onProvisionalFilter();
+              } else {
+                onPaymentFilter(option.payment!);
+              }
               Navigator.pop(context);
             },
           ),

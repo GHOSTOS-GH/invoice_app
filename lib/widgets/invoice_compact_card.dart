@@ -48,7 +48,7 @@ class InvoiceCompactCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final textTheme = Theme.of(context).textTheme;
-    final articleCount = invoice.items.length;
+    final unitCount = invoice.totalQuantity;
     final provisionalCount =
         invoice.items.where((item) => item.isProvisional).length;
 
@@ -160,7 +160,7 @@ class InvoiceCompactCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '$articleCount article${articleCount == 1 ? '' : 's'}',
+                    '$unitCount unité${unitCount == 1 ? '' : 's'}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.labelSmall?.copyWith(

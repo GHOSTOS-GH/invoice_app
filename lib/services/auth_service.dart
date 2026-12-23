@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/edition.dart';
 import '../utils/constants.dart';
+import 'biometric_auth_service.dart';
 
 /// Résultat des opérations de protection par identifiants.
 enum CredentialChangeResult {
@@ -22,7 +23,9 @@ enum CredentialChangeResult {
 }
 
 class AuthService {
-  AuthService({Edition? edition}) : _edition = edition ?? Edition.current;
+  AuthService({Edition? edition, BiometricAuthService? biometrics})
+      : _edition = edition ?? Edition.current,
+        _biometrics = biometrics ?? BiometricAuthService();
 
   static const String _lastLoginDateKey = Constants.lastLoginDateKey;
   static const String _usernameKey = 'auth_username';
@@ -31,6 +34,41 @@ class AuthService {
   static const String _clientPasswordEnabledKey = 'client_password_enabled';
 
   final Edition _edition;
+  final BiometricAuthService _biometrics;
+
+  BiometricAuthService get biometrics => _biometrics;
+
+  Future<bool> isBiometricAvailable() => _biometrics.isBiometricAvailable();
+
+  Future<bool> isBiometricUnlockEnabled() => _biometrics.isUnlockEnabled();
+
+  Future<bool> setBiometricUnlockEnabled(bool enabled) =>
+      _biometrics.setUnlockEnabled(enabled);
+
+  /// Débloque la session du jour par empreinte, exactement comme la saisie
+  /// du code. Renvoie false (sans bloquer) si le réglage est désactivé, si le
+  /// capteur est indisponible, si l'utilisateur annule ou si l'empreinte
+  /// échoue : l'écran de connexion reste alors utilisable avec le code.
+  Future<BiometricAuthOutcome> unlockWithBiometrics() async {
+    if (!await isPasswordEnabled) return BiometricAuthOutcome.disabled;
+    if (!await _biometrics.isUnlockEnabled()) {
+      return BiometricAuthOutcome.disabled;
+    }
+    if (!await _biometrics.isBiometricAvailable()) {
+      return BiometricAuthOutcome.unavailable;
+    }
+    final outcome = await _biometrics.authenticate();
+    if (outcome != BiometricAuthOutcome.success) return outcome;
+    // Le réglage ou la protection ont pu changer pendant l'invite système.
+    if (!await isPasswordEnabled) return BiometricAuthOutcome.disabled;
+    if (!await _biometrics.isUnlockEnabled()) {
+      return BiometricAuthOutcome.disabled;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final today = DateTime.now().toIso8601String().split('T')[0];
+    await prefs.setString(_lastLoginDateKey, today);
+    return BiometricAuthOutcome.success;
+  }
 
   Future<bool> get isPasswordEnabled async {
     if (!_edition.isClient) return true;

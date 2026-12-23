@@ -244,7 +244,7 @@ void main() {
         _tallView(tester);
         await _seedEmpty(tester);
 
-        // --- Création avec acompte (1 900 sur 4 900) ---
+        // --- Création sans paiement initial (non suivie) ---
         await _pumpNewInvoice(tester);
         await _enterClient(tester, 'Awa Ndiaye');
         await _addItem(
@@ -253,28 +253,49 @@ void main() {
           quantity: '1',
           price: '4900',
         );
-        await tester.ensureVisible(find.text('Acompte'));
-        await tester.tap(find.text('Acompte'));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Montant de l’acompte (FCFA)'),
-          '1900',
-        );
-        await tester.pump();
         await _finalize(tester);
 
         final created = InvoiceRepository()
             .invoices
             .firstWhere((inv) => inv.clientName == 'Awa Ndiaye');
         expect(created.payableTotal, 4900);
-        expect(created.isPaymentTracked, isTrue);
-        expect(created.payments!.single.amount, 1900);
-        expect(created.paymentStatus, PaymentStatus.partial);
-        expect(created.balance, 3000);
+        expect(created.isPaymentTracked, isFalse);
+        expect(created.payments, isNull);
 
-        // --- Historique : badges ---
+        // --- Suivi du paiement APRÈS création, depuis le détail ---
         await _pumpHistory(tester);
         expect(find.textContaining('Awa Ndiaye'), findsWidgets);
+        await tester.tap(find.textContaining('Awa Ndiaye').first);
+        await _settle(tester);
+        expect(find.text('Détails'), findsOneWidget);
+        await tester.ensureVisible(find.text('Suivre le paiement'));
+        await _tapAsync(tester, find.text('Suivre le paiement'));
+        expect(
+          InvoiceRepository()
+              .invoices
+              .firstWhere((inv) => inv.clientName == 'Awa Ndiaye')
+              .isPaymentTracked,
+          isTrue,
+        );
+        await tester.scrollUntilVisible(find.text('Encaisser'), 200);
+        await tester.tap(find.text('Encaisser'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Montant (FCFA)'),
+          '1900',
+        );
+        await tester.pump();
+        await _tapAsync(tester, find.text('Enregistrer le paiement'));
+
+        final partial = InvoiceRepository()
+            .invoices
+            .firstWhere((inv) => inv.clientName == 'Awa Ndiaye');
+        expect(partial.payments!.single.amount, 1900);
+        expect(partial.paymentStatus, PaymentStatus.partial);
+        expect(partial.balance, 3000);
+
+        // --- Historique : badge Acompte et reste 3 000 ---
+        await _pumpHistory(tester);
         expect(find.textContaining('Acompte'), findsWidgets);
         expect(find.textContaining(formatCurrency(3000)), findsWidgets);
 

@@ -48,6 +48,9 @@ class _SecurityPageState extends State<SecurityPage> {
   bool _clientLoaded = false;
   bool _passwordEnabled = false;
   bool _creatingPassword = false;
+  bool _biometricLoaded = false;
+  bool _biometricAvailable = false;
+  bool _biometricUnlock = false;
   String? _error;
 
   @override
@@ -64,6 +67,7 @@ class _SecurityPageState extends State<SecurityPage> {
   void initState() {
     super.initState();
     if (widget.edition.isClient) _loadClientStatus();
+    _loadBiometrics();
   }
 
   Future<void> _loadClientStatus() async {
@@ -73,6 +77,58 @@ class _SecurityPageState extends State<SecurityPage> {
       _passwordEnabled = enabled;
       _clientLoaded = true;
     });
+  }
+
+  Future<void> _loadBiometrics() async {
+    final available = await _authService.isBiometricAvailable();
+    final enabled = await _authService.isBiometricUnlockEnabled();
+    if (!mounted) return;
+    setState(() {
+      _biometricAvailable = available;
+      _biometricUnlock = enabled;
+      _biometricLoaded = true;
+    });
+  }
+
+  Future<void> _toggleBiometric(bool value) async {
+    final saved = await _authService.setBiometricUnlockEnabled(value);
+    if (!mounted) return;
+    if (!saved) {
+      AppSnack.error(
+        context,
+        'Empreinte indisponible sur cet appareil pour le moment.',
+      );
+      setState(() {
+        _biometricAvailable = false;
+        _biometricUnlock = false;
+      });
+      return;
+    }
+    setState(() => _biometricUnlock = value);
+  }
+
+  Widget _buildBiometricCard() {
+    if (!_biometricLoaded || !_biometricAvailable) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: AppCard(
+        padding: EdgeInsets.zero,
+        child: SwitchListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.xs,
+          ),
+          secondary: const Icon(Icons.fingerprint),
+          title: const Text(
+            'Déverrouiller par empreinte au lieu du code, une fois par jour',
+          ),
+          value: _biometricUnlock,
+          onChanged: _isSaving ? null : _toggleBiometric,
+        ),
+      ),
+    );
   }
 
   Future<void> _submit() async {
@@ -302,6 +358,7 @@ class _SecurityPageState extends State<SecurityPage> {
                 ],
               ),
             ),
+            _buildBiometricCard(),
             const SizedBox(height: AppSpacing.xl),
             const SectionHeader(
               title: 'Session',
@@ -384,6 +441,7 @@ class _SecurityPageState extends State<SecurityPage> {
                     },
             ),
           ),
+          if (_passwordEnabled) _buildBiometricCard(),
           if (_creatingPassword && !_passwordEnabled) ...[
             const SizedBox(height: AppSpacing.lg),
             const SectionHeader(

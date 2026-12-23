@@ -7,6 +7,7 @@ import 'package:invoice_app/models/invoice.dart';
 import 'package:invoice_app/screens/history_screen.dart';
 import 'package:invoice_app/services/invoice_repository.dart';
 import 'package:invoice_app/theme/app_theme.dart';
+import 'package:invoice_app/utils/formatters.dart';
 
 Invoice _invoice(
   String id,
@@ -57,7 +58,7 @@ void main() {
     InvoiceRepository().resetForTests();
   });
 
-  testWidgets('affiche le nombre de lignes sans débordement à 320 dp',
+  testWidgets('affiche le nombre d’unités sans débordement à 320 dp',
       (tester) async {
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;
@@ -69,11 +70,11 @@ void main() {
 
     await _pumpHistory(tester);
 
-    expect(find.text('3 articles'), findsOneWidget);
+    expect(find.text('6 unités'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('chaque glissement de statut peut être annulé pendant 5 s',
+  testWidgets('chaque glissement demande confirmation avec les bonnes infos',
       (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
@@ -174,25 +175,51 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
 
+      // La boîte de confirmation s'affiche AVANT toute modification.
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        find.text(
+          'Marquer cette facture comme ${testCase.after.label.toLowerCase()} ?',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Client ${testCase.id}'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(formatCurrency(originals[index].payableTotal)),
+        ),
+        findsOneWidget,
+      );
       expect(
         repository.invoices
             .singleWhere((invoice) => invoice.id == testCase.id)
             .status,
-        testCase.after,
+        testCase.before,
       );
-      expect(updateNotifications, (index * 2) + 1);
-      expect(find.byType(SnackBar), findsOneWidget);
-      expect(find.text('ANNULER'), findsOneWidget);
-      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar).last);
-      expect(snackBar.duration, const Duration(seconds: 5));
+      expect(updateNotifications, index);
 
-      await tester.tap(find.text('ANNULER'));
+      await tester.tap(find.text('Confirmer'));
       await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      for (var frame = 0; frame < 5; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
-      final restored = repository.invoices
+      final updated = repository.invoices
           .singleWhere((invoice) => invoice.id == testCase.id);
-      expect(restored.toJson(), originals[index].toJson());
-      expect(updateNotifications, (index + 1) * 2);
+      expect(updated.status, testCase.after);
+      expect(updateNotifications, index + 1);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
     }
   });
 }

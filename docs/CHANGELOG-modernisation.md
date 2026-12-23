@@ -186,3 +186,156 @@ précédente s'ouvre, se restaure et affiche les mêmes totaux :
 - Rendu visuel final (aucun écran n'a été regardé sur appareil ou émulateur) :
   les contrastes sont vérifiés sur les jetons, les débordements par tests
   widget, mais une vérification visuelle sur téléphone reste nécessaire.
+
+---
+
+# Ajustements — `v3.2.0-ajustements`
+
+Branche `feature/m4-ajustements`, fusionnée dans `main` avec `--no-ff` et
+étiquetée `v3.2.0-ajustements`. La seule nouvelle dépendance est `local_auth`
+3.0.4, explicitement autorisée au lot 1 ; les ajustements Android exigés par
+cette dépendance sont documentés dans `docs/DEPENDANCES.md`.
+
+## Lot 1 — Déverrouillage par empreinte (une fois par jour)
+
+- `BiometricAuthService` avec `BiometricAuthenticator` injectable
+  (`LocalAuthBiometricAuthenticator` en production), `isBiometricAvailable()`
+  vérifiant capteur présent ET activé côté système ; réglage `biometric_unlock`
+  (faux par défaut) proposé uniquement si la biométrie est disponible dans
+  Paramètres > Sécurité, texte « Déverrouiller par empreinte au lieu du code,
+  une fois par jour ».
+- Écran de connexion : si le réglage est actif et la biométrie disponible,
+  l'empreinte est proposée (déclenchement automatique et bouton manuel).
+  **Repli immédiat sur le code** en cas d'échec, d'annulation, de capteur
+  momentanément indisponible, de réglage désactivé entre-temps ou de changement
+  de mot de passe/réglage pendant l'invite. Un succès écrit `last_login_date`
+  exactement comme la saisie du code ; le hachage du code stocké reste intact.
+- Édition client : la biométrie suit la même condition que la connexion
+  journalière (mot de passe activé).
+- Tests : `test/biometric_test.dart` (20 tests : disponibilité vraie/fausse,
+  activation conditionnelle, persistance, repli dans tous les cas, sécurité,
+  deux éditions, 320 dp / 1.3).
+
+## Lot 2 — Confirmation du glissement de statut
+
+- Historique : le glissement dans les deux sens ouvre une boîte compacte
+  « Marquer cette facture comme {statut} ? » avec le client et le montant,
+  boutons Confirmer / Annuler. `confirmDismiss` n'applique rien si l'on annule
+  ou touche l'extérieur ; la mise à jour se fait sur place (plus de SnackBar
+  ANNULER pour ce glissement). Le mode sélection garde sa confirmation propre.
+- Tests adaptés : `test/history_status_swipe_test.dart`,
+  `test/editions_alignment_test.dart`, `test/design_m2_test.dart`.
+
+## Lot 3 — Héros « Cette semaine »
+
+- `HomeScreen` : `mondayOfWeek` et `formatWeekRange`, carte « Cette semaine »
+  du lundi au dimanche (semaine en cours même si incomplète), total et nombre
+  de factures de la semaine, variation `% vs semaine précédente` (7 jours
+  contre 7 jours), courbe avec un point par jour du lundi au dimanche (jours
+  futurs à zéro). Les calculs « À encaisser » et « En cours » restent
+  inchangés.
+- Tests : `test/ajustements_m4_ui_test.dart` et `test/design_m2_test.dart`
+  (lundi même un mercredi, jeu à cheval sur deux semaines, variation,
+  320 dp / 1.3).
+
+## Lot 4 — Barre flottante et contenu
+
+- Diagnostic : padding bas insuffisant sous `FloatingPillNav` et barre fixe
+  au défilement.
+- Correctifs combinés : `floatingNavBottomInset(context)` et padding bas sur
+  Accueil, Historique, Stats, Réglages, Dettes, Clients ; `FloatingPillNav`
+  rétractée par `AnimatedSlide` doux (0,32 ; 180 ms) au défilement vers le bas,
+  retour au défilement vers le haut ou à l'arrêt, masquage clavier conservé.
+- Tests : dernier élément au-dessus du rect de la barre sur Accueil, Réglages,
+  Stats ; rétractation et réapparition ; 320 dp / 1.3 et deux éditions.
+
+## Lot 5 — Créances manuelles dans Dettes
+
+- Nouveau modèle `ManualDebt` (`id`, `clientName`, `amount > 0`, `note?`,
+  `createdAt`, `invoiceId?`, `payments`) et `ManualDebtService` (cache +
+  `ChangeNotifier`), clé additive `manual_debts` incluse dans la sauvegarde v2
+  (`RestoreResult.manualDebtCount`). Une ancienne sauvegarde sans cette clé
+  restaure sans créance manuelle.
+- `DebtService.byClient` fusionne créances manuelles et dettes de factures par
+  `normalizeKey` ; `allocateMixed` mélange les deux sources, plus ancienne
+  d'abord, avec trop-perçu refusé ; CSV, rappel WhatsApp, historique
+  d'ancienneté et encaissement + ANNULER sont homogènes.
+- Écran Dettes : bouton « Ajouter une dette » (client et montant obligatoires,
+  note optionnelle, facture liée optionnelle par recherche), cartes manuelles
+  avec badge « Manuelle », suppression confirmée qui ne supprime jamais la
+  facture référencée. Fiche client : solde dû inclut les créances et onglet
+  « Créances » ; liste Clients mise à jour.
+- Tests : `test/manual_debt_test.dart` (11 tests : création avec/sans facture,
+  fusion par client, répartition mixte, suppression, ancienne sauvegarde, CSV,
+  UI Dettes et fiche client, 320 dp / 1.3, deux éditions).
+
+## Lot 6 — Unités dans l'historique
+
+- `InvoiceCompactCard` affiche `invoice.totalQuantity` suivi de « unité » ou
+  « unités » à la place du nombre de lignes. Aucun autre usage du nombre de
+  lignes n'est modifié.
+- Tests : 2 articles de quantités 2 et 3 → « 5 unités », 1 article → « 1 unité »,
+  320 dp / 1.3.
+
+## Lot 7 — Retrait de la carte Paiement à la création
+
+- `NewInvoiceScreen` ne contient plus de carte Paiement ni de contrôleurs de
+  paiement initial : une facture finalisée est toujours créée sans `payments`
+  (non suivie), quel que soit `payment_settings.trackNewInvoices`. Le brouillon
+  n'écrit plus de clés de paiement. Le suivi reste disponible après création
+  depuis le détail (« Suivre le paiement »).
+- Paramètres > Paiements : le switch est remplacé par une carte d'information
+  expliquant la création sans paiement initial ; la clé `trackNewInvoices`
+  reste lisible pour compatibilité mais n'a plus d'effet sur la création.
+- Tests : `test/ajustements_m4_ui_test.dart` (réglage vrai/faux),
+  `test/modernisation_screens_test.dart`, `test/recette_finale_e2e_test.dart`.
+
+## Lot 8 — Filtres de paiement simplifiés
+
+- La barre principale de l'Historique ne garde que les filtres de statut
+  (En cours, En livraison, Livrée, Archivée). Les options Tout, Impayées,
+  Acompte, Payées, Non suivies et Prix à confirmer sont dans la feuille
+  d'options, section « Filtrer par paiement ». Les badges restent sur les
+  cartes et le bandeau « N ancienne(s) facture(s) non suivie(s) » ouvre
+  toujours le filtre correspondant.
+- Tests adaptés : `test/modernisation_screens_test.dart`,
+  `test/ajustements_m4_ui_test.dart` (barre, feuille fonctionnelle, bandeau,
+  320 dp / 1.3).
+
+## Lot 9 — Nettoyage du code
+
+- Code mort retiré : paramètre `extra` de `StorageService.saveDraft`,
+  `StorageService.loadDraftExtra`, import inutile du test des créances ; aucun
+  reste de la carte Paiement ni des anciennes puces de filtre.
+- Aucun doublon de logique : les filtres de la feuille utilisent les mêmes
+  prédicats que la barre de statuts et les badges des cartes restent purement
+  informatifs.
+- Aucun comportement fonctionnel modifié dans ce lot.
+
+## Vérifications des ajustements
+
+- `dart analyze lib test` : code 0, **0 erreur, 0 avertissement** ; 111 infos
+  de dépréciation liées au SDK Flutter 3.50.2 installé (cible projet 3.44.0,
+  documentées sans correction à l'aveugle) et 4 infos `prefer_initializing_formals`
+  préexistantes dans `demo_service.dart` / `license_service.dart` (laissées
+  intactes : licence et démo hors périmètre).
+- `flutter test --no-pub --concurrency=1` : **447 tests, tous verts**
+  (405 avant + 42 nouveaux tests).
+- Greps : 0 `print(`, 0 `withOpacity`, 0 `pw.Page(`, couleurs en dur uniquement
+  dans `lib/theme/app_colors.dart`.
+
+## Non vérifiable sans téléphone — ajustements
+
+- **Biométrie réelle** (lot 1) : présence du capteur, activation système,
+  `BiometricPrompt` Android, empreinte/visage, annulation, verrouillage du
+  capteur, comportement après changement de mot de passe ; seuls les tests avec
+  authentificateur simulé couvrent la logique de repli.
+- **Android `local_auth`** : `FlutterFragmentActivity`, thème AppCompat et
+  permission `USE_BIOMETRIC` compilent/analysent mais n'ont pas été essayés sur
+  appareil ; le build de contrôle ne remplace pas un essai sur téléphone.
+- Confirmation du glissement : box réelle et geste tactile sur appareil.
+- Rétractation douce de la barre flottante et absence réelle de contenu caché
+  sous la barre sur poignée de navigation système.
+- Créances manuelles : saisie réelle, clavier, recherche de facture liée,
+  rappel WhatsApp, restauration via sélecteur de fichiers natif.
+- Rendu visuel 320 dp / 1.3 sur tous les écrans modifiés et deux éditions.

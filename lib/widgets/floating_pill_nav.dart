@@ -9,22 +9,50 @@ import '../theme/app_elevation.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 
+/// Hauteur visuelle de la pilule (sans marge basse ni SafeArea).
+const double kFloatingNavBarHeight = 70;
+const double kFloatingNavBottomMargin = 12;
+const double kFloatingNavTopGap = 16;
+
+/// Espace à réserver sous le dernier élément d'une liste pour que la barre
+/// flottante (et sa SafeArea) ne recouvre jamais le contenu.
+const double kFloatingNavBottomInset =
+    kFloatingNavBarHeight + kFloatingNavBottomMargin + kFloatingNavTopGap;
+
+double floatingNavBottomInset(BuildContext context) =>
+    kFloatingNavBarHeight +
+    kFloatingNavBottomMargin +
+    kFloatingNavTopGap +
+    MediaQuery.paddingOf(context).bottom;
+
 class FloatingPillNav extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
   final VoidCallback onNewInvoice;
+
+  /// Rétractée pendant un défilement vers le bas ; réapparaît au défilement
+  /// vers le haut ou à l'arrêt.
+  final bool retracted;
 
   const FloatingPillNav({
     super.key,
     required this.selectedIndex,
     required this.onDestinationSelected,
     required this.onNewInvoice,
+    this.retracted = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return SafeArea(
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+    return AnimatedSlide(
+      offset: retracted ? const Offset(0, 0.32) : Offset.zero,
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      child: SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -132,6 +160,7 @@ class FloatingPillNav extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

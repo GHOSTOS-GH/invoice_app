@@ -9,17 +9,20 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/invoice.dart';
+import '../models/manual_debt.dart';
 import '../services/client_service.dart';
 import '../services/contact_launcher.dart';
 import '../services/debt_service.dart';
 import '../services/document_settings_service.dart';
 import '../services/invoice_repository.dart';
+import '../services/manual_debt_service.dart';
 import '../services/payment_settings_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../utils/formatters.dart';
 import '../utils/text_utils.dart';
+import '../widgets/floating_pill_nav.dart';
 import '../widgets/payment_status_badge.dart';
 import '../widgets/ui/ui.dart';
 import 'client_detail_screen.dart';
@@ -29,6 +32,33 @@ import 'settings/payments_page.dart';
 enum _DebtView { client, invoice }
 
 enum _DebtSort { amount, age }
+
+String refOfId(String id) =>
+    id.length >= 6 ? '#${id.substring(id.length - 6)}' : '#$id';
+
+class _DebtEntry {
+  final Invoice? invoice;
+  final ManualDebt? manualDebt;
+
+  const _DebtEntry.invoice(Invoice this.invoice) : manualDebt = null;
+  const _DebtEntry.manual(ManualDebt this.manualDebt) : invoice = null;
+
+  DateTime get createdAt => invoice?.createdAt ?? manualDebt!.createdAt;
+}
+
+class _ManualDebtInput {
+  final String clientName;
+  final int amount;
+  final String? note;
+  final String? invoiceId;
+
+  const _ManualDebtInput({
+    required this.clientName,
+    required this.amount,
+    this.note,
+    this.invoiceId,
+  });
+}
 
 class DebtsScreen extends StatefulWidget {
   const DebtsScreen({
@@ -49,6 +79,7 @@ class DebtsScreen extends StatefulWidget {
 class _DebtsScreenState extends State<DebtsScreen> {
   final InvoiceRepository _repository = InvoiceRepository();
   final ClientService _clientService = ClientService.instance;
+  final ManualDebtService _manualService = ManualDebtService.instance;
   late final ContactLauncher _launcher =
       widget.contactLauncher ?? ContactLauncher();
   final TextEditingController _searchController = TextEditingController();
@@ -66,6 +97,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
     super.initState();
     _repository.addListener(_onChanged);
     _clientService.addListener(_onChanged);
+    _manualService.addListener(_onChanged);
     _searchController.addListener(_onSearch);
     _load();
   }
@@ -74,6 +106,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
   void dispose() {
     _repository.removeListener(_onChanged);
     _clientService.removeListener(_onChanged);
+    _manualService.removeListener(_onChanged);
     _searchController.removeListener(_onSearch);
     _searchController.dispose();
     super.dispose();
@@ -90,6 +123,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
   Future<void> _load() async {
     await _repository.load();
     if (!_clientService.isLoaded) await _clientService.load();
+    await _manualService.load();
     _paymentSettings =
         await PaymentSettingsService.instance.loadSettings();
     final docSettings =
@@ -110,7 +144,11 @@ class _DebtsScreenState extends State<DebtsScreen> {
   }
 
   List<DebtClient> _clientRows() {
-    var rows = DebtService.byClient(_repository.invoices, phones: _phones);
+    var rows = DebtService.byClient(
+      _repository.invoices,
+      phones: _phones,
+      manualDebts: _manualService.debts,
+    );
     if (_sort == _DebtSort.amount) {
       rows = DebtService.byAmount(rows);
     } else {
@@ -129,45 +167,60 @@ class _DebtsScreenState extends State<DebtsScreen> {
     return rows;
   }
 
-  List<Invoice> _invoiceRows() {
-    var rows = DebtService.debtInvoices(_repository.invoices)
-        .toList()
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    if (_onlyOverdue) {
-      rows = rows.where((inv) => DebtService.isOverdue(inv)).toList();
+  List<_DebtEntry> _invoiceRows() {
+    final entries = <_DebtEntry>[];
+    for (final invoice in DebtService.debtInvoices(_repository.invoices)) {
+      if (_onlyOverdue && !DebtService.isOverdue(invoice)) continue;
+      if (_query.isNotEmpty &&
+          !normalizeKey(invoice.clientName).contains(_query)) {
+        continue;
+      }
+      entries.add(_DebtEntry.invoice(invoice));
     }
-    if (_query.isNotEmpty) {
-      rows = rows
-          .where((inv) => normalizeKey(inv.clientName).contains(_query))
-          .toList();
+    for (final debt in DebtService.debtManualDebts(_manualService.debts)) {
+      if (_onlyOverdue && !DebtService.isManualOverdue(debt)) continue;
+      if (_query.isNotEmpty &&
+          !normalizeKey(debt.clientName).contains(_query)) {
+        continue;
+      }
+      entries.add(_DebtEntry.manual(debt));
     }
-    return rows;
+    entries.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return entries;
   }
 
-  List<Invoice> _clientInvoices(Invoice invoice) {
-    final key = normalizeKey(invoice.clientName);
+  List<Invoice> _clientInvoicesFor(String clientName) {
+    final key = normalizeKey(clientName);
     return _repository.invoices
         .where((inv) => normalizeKey(inv.clientName) == key)
         .toList();
   }
 
-  Future<void> _openCollect({
-    required List<Invoice> scope,
-    required String clientName,
-  }) async {
+  List<ManualDebt> _clientManualDebtsFor(String clientName) {
+    final key = normalizeKey(clientName);
+    return DebtService.debtManualDebts(_manualService.debts)
+        .where((debt) => normalizeKey(debt.clientName) == key)
+        .toList();
+  }
+
+  Future<void> _openCollect({required String clientName}) async {
+    final invoices = _clientInvoicesFor(clientName);
+    final manualDebts = _clientManualDebtsFor(clientName);
     final result = await showAppSheet<_CollectInput>(
       context: context,
       maxHeightFactor: 0.9,
       builder: (_) => _DebtCollectSheet(
         clientName: clientName,
-        scope: scope,
+        invoices: invoices,
+        manualDebts: manualDebts,
         settings: _paymentSettings,
       ),
     );
     if (result == null || !mounted) return;
 
-    final allocation = DebtService.allocate(
-      invoices: scope,
+    final allocation = DebtService.allocateMixed(
+      invoices: invoices,
+      manualDebts: manualDebts,
       amount: result.amount,
       method: result.method,
       date: result.date,
@@ -178,12 +231,20 @@ class _DebtsScreenState extends State<DebtsScreen> {
       return;
     }
 
-    final previous = allocation.updatedInvoices
-        .map(
-          (updated) => scope.firstWhere((inv) => inv.id == updated.id),
-        )
+    final previousInvoices = allocation.updatedInvoices
+        .map((updated) => invoices.firstWhere((inv) => inv.id == updated.id))
         .toList();
-    await _repository.updateMany(allocation.updatedInvoices);
+    final previousManual = allocation.updatedManualDebts
+        .map((updated) => manualDebts.firstWhere((d) => d.id == updated.id))
+        .toList();
+    final writes = <Future<void>>[];
+    if (allocation.updatedInvoices.isNotEmpty) {
+      writes.add(_repository.updateMany(allocation.updatedInvoices));
+    }
+    if (allocation.updatedManualDebts.isNotEmpty) {
+      writes.add(_manualService.updateAll(allocation.updatedManualDebts));
+    }
+    if (writes.isNotEmpty) await Future.wait(writes);
     if (!mounted) return;
     _onInvoiceUpdated();
     if (!mounted) return;
@@ -193,10 +254,69 @@ class _DebtsScreenState extends State<DebtsScreen> {
       actionLabel: 'ANNULER',
       duration: const Duration(seconds: 5),
       onAction: () async {
-        await _repository.updateMany(previous);
+        // Les deux retours arrière sont lancés ensemble : le cache mémoire
+        // de chaque source est restauré immédiatement, avant toute attente.
+        final restores = <Future<void>>[];
+        if (previousInvoices.isNotEmpty) {
+          restores.add(_repository.updateMany(previousInvoices));
+        }
+        if (previousManual.isNotEmpty) {
+          restores.add(_manualService.updateAll(previousManual));
+        }
         _onInvoiceUpdated();
+        if (restores.isNotEmpty) await Future.wait(restores);
       },
     );
+  }
+
+  Future<void> _openAddManualDebt() async {
+    final input = await showAppSheet<_ManualDebtInput>(
+      context: context,
+      maxHeightFactor: 0.9,
+      builder: (_) => _AddManualDebtSheet(invoices: _repository.invoices),
+    );
+    if (input == null || !mounted) return;
+    await _manualService.create(
+      clientName: input.clientName,
+      amount: input.amount,
+      note: input.note,
+      invoiceId: input.invoiceId,
+    );
+    if (!mounted) return;
+    AppSnack.success(context, 'Créance manuelle ajoutée');
+  }
+
+  Future<void> _deleteManualDebt(ManualDebt debt) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        title: const Text('Supprimer cette créance manuelle ?'),
+        content: Text(
+          '${debt.clientName} — ${formatCurrency(debt.balance)}\n'
+          'La facture éventuellement liée est conservée.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              'Supprimer',
+              style: TextStyle(color: AppColors.of(context).danger),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    await _manualService.delete(debt.id);
+    if (!mounted) return;
+    AppSnack.neutral(context, 'Créance supprimée');
   }
 
   void _onInvoiceUpdated() {
@@ -204,19 +324,30 @@ class _DebtsScreenState extends State<DebtsScreen> {
   }
 
   Future<void> _remind(DebtClient client) async {
+    final key = normalizeKey(client.name);
     final invoices = DebtService.debtInvoices(
       _repository.invoices
-          .where((inv) => normalizeKey(inv.clientName) == normalizeKey(client.name)),
+          .where((inv) => normalizeKey(inv.clientName) == key),
     )..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final manualDebts = DebtService.debtManualDebts(_manualService.debts)
+        .where((debt) => normalizeKey(debt.clientName) == key)
+        .toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     String refOf(Invoice inv) => inv.id.length >= 6
         ? '#${inv.id.substring(inv.id.length - 6)}'
         : '#${inv.id}';
+    String refOfManual(ManualDebt debt) =>
+        'Manuelle ${refOfId(debt.id)}';
+    final references = <String>[
+      ...invoices.map(refOf),
+      ...manualDebts.map(refOfManual),
+    ];
     final message = DebtService.buildReminder(
       template: _paymentSettings.reminderTemplate,
       client: client.name,
       amount: client.totalDue,
-      count: invoices.length,
-      references: invoices.map(refOf),
+      count: invoices.length + manualDebts.length,
+      references: references,
       shopName: _shopName,
     );
     final confirm = await showDialog<bool>(
@@ -284,7 +415,11 @@ class _DebtsScreenState extends State<DebtsScreen> {
 
   Future<void> _exportCsv() async {
     final clients = DebtService.byAmount(
-      DebtService.byClient(_repository.invoices, phones: _phones),
+      DebtService.byClient(
+        _repository.invoices,
+        phones: _phones,
+        manualDebts: _manualService.debts,
+      ),
     );
     final csv = DebtService.debtsToCsv(clients);
     if (widget.csvSharer != null) {
@@ -345,13 +480,21 @@ class _DebtsScreenState extends State<DebtsScreen> {
     final colors = AppColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final allDebts = DebtService.debtInvoices(_repository.invoices);
-    final totalToCollect = allDebts.fold<int>(0, (s, inv) => s + inv.balance);
-    final debtorCount = DebtService.byClient(allDebts).length;
-    final oldestDate = allDebts.isEmpty
+    final allManual = DebtService.debtManualDebts(_manualService.debts);
+    final totalToCollect =
+        allDebts.fold<int>(0, (s, inv) => s + inv.balance) +
+            allManual.fold<int>(0, (s, debt) => s + debt.balance);
+    final debtorCount = DebtService.byClient(
+      _repository.invoices,
+      manualDebts: _manualService.debts,
+    ).length;
+    final oldestDates = <DateTime>[
+      ...allDebts.map((inv) => inv.createdAt),
+      ...allManual.map((debt) => debt.createdAt),
+    ];
+    final oldestDate = oldestDates.isEmpty
         ? null
-        : allDebts
-            .map((inv) => inv.createdAt)
-            .reduce((a, b) => a.isBefore(b) ? a : b);
+        : oldestDates.reduce((a, b) => a.isBefore(b) ? a : b);
     final oldestDays =
         oldestDate == null ? 0 : DebtService.ageInDays(oldestDate);
 
@@ -380,12 +523,17 @@ class _DebtsScreenState extends State<DebtsScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg,
+                floatingNavBottomInset(context),
+              ),
               children: [
                 _HeroCard(
                   totalToCollect: totalToCollect,
                   debtorCount: debtorCount,
-                  unpaidCount: allDebts.length,
+                  unpaidCount: allDebts.length + allManual.length,
                   oldestDays: oldestDays,
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -452,6 +600,15 @@ class _DebtsScreenState extends State<DebtsScreen> {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _openAddManualDebt,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Ajouter une dette'),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
                 if (_view == _DebtView.client)
                   ..._buildClientList(textTheme)
                 else
@@ -485,16 +642,7 @@ class _DebtsScreenState extends State<DebtsScreen> {
           child: _DebtClientCard(
             client: client,
             onTap: () => _openClientDetail(client.name),
-            onCollect: () => _openCollect(
-              scope: DebtService.debtInvoices(
-                _repository.invoices.where(
-                  (inv) =>
-                      normalizeKey(inv.clientName) ==
-                      normalizeKey(client.name),
-                ),
-              ),
-              clientName: client.name,
-            ),
+            onCollect: () => _openCollect(clientName: client.name),
             onRemind: client.phone == null ? null : () => _remind(client),
             onCall: client.phone == null ? null : () => _call(client),
           ),
@@ -524,99 +672,231 @@ class _DebtsScreenState extends State<DebtsScreen> {
             icon: Icons.task_alt,
             title: 'Aucune dette',
             message: _onlyOverdue || _query.isNotEmpty
-                ? 'Aucune facture ne correspond aux filtres.'
-                : 'Toutes les factures suivies sont soldées.',
+                ? 'Aucune facture ni créance ne correspond aux filtres.'
+                : 'Toutes les factures suivies et créances sont soldées.',
           ),
         ),
       ];
     }
     return [
-      for (final invoice in rows)
+      for (final entry in rows)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.md),
-          child: AppCard(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            onTap: () => _openInvoice(invoice),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            invoice.clientName,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.titleSmall?.copyWith(
-                              color: colors.textStrong,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Réf. ${_shortRef(invoice)} · '
-                            '${DateFormat('dd/MM/yyyy', 'fr_FR').format(invoice.createdAt)}',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        AmountText(
-                          invoice.balance,
-                          size: AmountSize.small,
-                          color: colors.danger,
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        _AgePill(
-                          days: DebtService.ageInDays(invoice.createdAt),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    PaymentStatusBadge(invoice: invoice, compact: true),
-                    StatusBadge(status: invoice.status, compact: true),
-                    if (invoice.status == InvoiceStatus.archivee)
-                      Text(
-                        'Archivée',
-                        style: textTheme.labelSmall?.copyWith(
-                          color: colors.textMuted,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openCollect(
-                      scope: _clientInvoices(invoice),
-                      clientName: invoice.clientName,
-                    ),
-                    icon: const Icon(Icons.add_card, size: 18),
-                    label: const Text('Encaisser'),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          child: entry.manualDebt != null
+              ? _buildManualDebtCard(entry.manualDebt!, textTheme)
+              : _buildInvoiceDebtCard(entry.invoice!, textTheme, colors),
         ),
     ];
+  }
+
+  Widget _buildInvoiceDebtCard(
+    Invoice invoice,
+    TextTheme textTheme,
+    AppColors colors,
+  ) {
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      onTap: () => _openInvoice(invoice),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      invoice.clientName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleSmall?.copyWith(
+                        color: colors.textStrong,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Réf. ${_shortRef(invoice)} · '
+                      '${DateFormat('dd/MM/yyyy', 'fr_FR').format(invoice.createdAt)}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  AmountText(
+                    invoice.balance,
+                    size: AmountSize.small,
+                    color: colors.danger,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  _AgePill(
+                    days: DebtService.ageInDays(invoice.createdAt),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              PaymentStatusBadge(invoice: invoice, compact: true),
+              StatusBadge(status: invoice.status, compact: true),
+              if (invoice.status == InvoiceStatus.archivee)
+                Text(
+                  'Archivée',
+                  style: textTheme.labelSmall?.copyWith(
+                    color: colors.textMuted,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton.icon(
+              onPressed: () =>
+                  _openCollect(clientName: invoice.clientName),
+              icon: const Icon(Icons.add_card, size: 18),
+              label: const Text('Encaisser'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildManualDebtCard(ManualDebt debt, TextTheme textTheme) {
+    final colors = AppColors.of(context);
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          debt.clientName,
+                          style: textTheme.titleSmall?.copyWith(
+                            color: colors.textStrong,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const _ManualDebtBadge(),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Créance ${refOfId(debt.id)} · '
+                      '${DateFormat('dd/MM/yyyy', 'fr_FR').format(debt.createdAt)}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.textMuted,
+                      ),
+                    ),
+                    if (debt.note != null) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        debt.note!,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.textBody,
+                        ),
+                      ),
+                    ],
+                    if (debt.invoiceId != null) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Liée à la facture ${refOfId(debt.invoiceId!)}',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  AmountText(
+                    debt.balance,
+                    size: AmountSize.small,
+                    color: colors.danger,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  _AgePill(
+                    days: DebtService.ageInDays(debt.createdAt),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => _openCollect(clientName: debt.clientName),
+                icon: const Icon(Icons.add_card, size: 18),
+                label: const Text('Encaisser'),
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline, size: 20),
+                color: colors.danger,
+                tooltip: 'Supprimer la créance',
+                onPressed: () => _deleteManualDebt(debt),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ManualDebtBadge extends StatelessWidget {
+  const _ManualDebtBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        'Manuelle',
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: colors.primary,
+              fontWeight: FontWeight.w700,
+            ),
+      ),
+    );
   }
 }
 
@@ -820,8 +1100,13 @@ class _DebtClientCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${client.invoiceCount} facture'
-                      '${client.invoiceCount == 1 ? '' : 's'}',
+                      client.manualDebtCount > 0
+                          ? '${client.invoiceCount} facture'
+                              '${client.invoiceCount == 1 ? '' : 's'} · '
+                              '${client.manualDebtCount} créance'
+                              '${client.manualDebtCount == 1 ? '' : 's'}'
+                          : '${client.invoiceCount} facture'
+                              '${client.invoiceCount == 1 ? '' : 's'}',
                       style: textTheme.bodySmall?.copyWith(
                         color: colors.textMuted,
                       ),
@@ -888,14 +1173,283 @@ class _CollectInput {
   });
 }
 
+class _AddManualDebtSheet extends StatefulWidget {
+  final List<Invoice> invoices;
+
+  const _AddManualDebtSheet({required this.invoices});
+
+  @override
+  State<_AddManualDebtSheet> createState() => _AddManualDebtSheetState();
+}
+
+class _AddManualDebtSheetState extends State<_AddManualDebtSheet> {
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _amountController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
+  Invoice? _selectedInvoice;
+  String? _nameError;
+  String? _amountError;
+  String? _invoiceError;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController.addListener(_onNameChanged);
+    _searchController.addListener(_onSearchChanged);
+  }
+
+  @override
+  void dispose() {
+    _nameController.removeListener(_onNameChanged);
+    _searchController.removeListener(_onSearchChanged);
+    _nameController.dispose();
+    _amountController.dispose();
+    _noteController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onNameChanged() {
+    final selected = _selectedInvoice;
+    if (selected != null &&
+        normalizeKey(selected.clientName) !=
+            normalizeKey(_nameController.text)) {
+      _selectedInvoice = null;
+      _invoiceError = null;
+    }
+    setState(() {});
+  }
+
+  void _onSearchChanged() {
+    setState(() {});
+  }
+
+  List<Invoice> get _candidates {
+    final clientKey = normalizeKey(_nameController.text);
+    if (clientKey.isEmpty) return const [];
+    final query = normalizeKey(_searchController.text);
+    return widget.invoices.where((invoice) {
+      if (normalizeKey(invoice.clientName) != clientKey) return false;
+      if (query.isEmpty) return true;
+      final ref = normalizeKey(refOfId(invoice.id));
+      final date = DateFormat('dd/MM/yyyy', 'fr_FR').format(invoice.createdAt);
+      final amount = '${invoice.payableTotal}';
+      return ref.contains(query) ||
+          date.contains(query) ||
+          amount.contains(query) ||
+          normalizeKey(invoice.notes ?? '').contains(query);
+    }).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  void _submit() {
+    final name = _nameController.text.trim();
+    final amount = int.tryParse(_amountController.text.trim()) ?? 0;
+    String? nameError;
+    String? amountError;
+    String? invoiceError;
+    if (name.isEmpty) nameError = 'Nom du client obligatoire';
+    if (amount <= 0) {
+      amountError = 'Montant obligatoire (entier supérieur à 0)';
+    }
+    final selected = _selectedInvoice;
+    if (selected != null &&
+        normalizeKey(selected.clientName) != normalizeKey(name)) {
+      invoiceError = 'La facture doit appartenir à ce client';
+    }
+    setState(() {
+      _nameError = nameError;
+      _amountError = amountError;
+      _invoiceError = invoiceError;
+    });
+    if (nameError != null || amountError != null || invoiceError != null) {
+      return;
+    }
+    final note = _noteController.text.trim();
+    Navigator.pop(
+      context,
+      _ManualDebtInput(
+        clientName: name,
+        amount: amount,
+        note: note.isEmpty ? null : note,
+        invoiceId: selected?.id,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final candidates = _candidates.take(6).toList();
+    final selected = _selectedInvoice;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SectionHeader(
+            title: 'Ajouter une dette',
+            icon: Icons.request_quote_outlined,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _nameController,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              labelText: 'Nom du client',
+              errorText: _nameError,
+              prefixIcon: const Icon(Icons.person_outline, size: 20),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _amountController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: 'Montant (FCFA)',
+              errorText: _amountError,
+              prefixIcon: const Icon(Icons.payments_outlined, size: 20),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _noteController,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Note (optionnel)',
+              prefixIcon: Icon(Icons.sticky_note_2_outlined, size: 20),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            'Facture existante (optionnel)',
+            style: textTheme.labelSmall?.copyWith(
+              color: colors.textMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          TextField(
+            controller: _searchController,
+            decoration: const InputDecoration(
+              labelText: 'Rechercher une facture (optionnel)',
+              prefixIcon: Icon(Icons.search, size: 20),
+              isDense: true,
+            ),
+          ),
+          if (selected != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            AppCard(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${refOfId(selected.id)} · '
+                      '${DateFormat('dd/MM/yyyy', 'fr_FR').format(selected.createdAt)}'
+                      ' · ${formatCurrency(selected.payableTotal)}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.textStrong,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    tooltip: 'Retirer la facture',
+                    onPressed: () => setState(() {
+                      _selectedInvoice = null;
+                      _invoiceError = null;
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (_invoiceError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Text(
+                _invoiceError!,
+                style: textTheme.bodySmall?.copyWith(color: colors.danger),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.sm),
+          if (normalizeKey(_nameController.text).isEmpty)
+            Text(
+              'Saisissez d’abord le nom du client pour retrouver ses factures.',
+              style: textTheme.bodySmall?.copyWith(color: colors.textMuted),
+            )
+          else if (candidates.isEmpty)
+            Text(
+              'Aucune facture trouvée pour ce client.',
+              style: textTheme.bodySmall?.copyWith(color: colors.textMuted),
+            )
+          else
+            for (final invoice in candidates)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(
+                  _selectedInvoice?.id == invoice.id
+                      ? Icons.check_circle
+                      : Icons.receipt_long_outlined,
+                  color: _selectedInvoice?.id == invoice.id
+                      ? colors.primary
+                      : colors.textMuted,
+                  size: 20,
+                ),
+                title: Text(
+                  '${refOfId(invoice.id)} · '
+                  '${DateFormat('dd/MM/yyyy', 'fr_FR').format(invoice.createdAt)}',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.textStrong,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  formatCurrency(invoice.payableTotal),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.textMuted,
+                  ),
+                ),
+                onTap: () => setState(() {
+                  _selectedInvoice =
+                      _selectedInvoice?.id == invoice.id ? null : invoice;
+                  _invoiceError = null;
+                }),
+              ),
+          const SizedBox(height: AppSpacing.lg),
+          FilledButton.icon(
+            onPressed: _submit,
+            icon: Icon(Icons.check, size: 20, color: colors.onPrimary),
+            label: const Text('Enregistrer la dette'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _DebtCollectSheet extends StatefulWidget {
   final String clientName;
-  final List<Invoice> scope;
+  final List<Invoice> invoices;
+  final List<ManualDebt> manualDebts;
   final PaymentSettings settings;
 
   const _DebtCollectSheet({
     required this.clientName,
-    required this.scope,
+    required this.invoices,
+    required this.manualDebts,
     required this.settings,
   });
 
@@ -912,7 +1466,9 @@ class _DebtCollectSheetState extends State<_DebtCollectSheet> {
   @override
   void initState() {
     super.initState();
-    final totalDue = widget.scope.fold<int>(0, (s, inv) => s + inv.balance);
+    final totalDue =
+        widget.invoices.fold<int>(0, (s, inv) => s + inv.balance) +
+            widget.manualDebts.fold<int>(0, (s, debt) => s + debt.balance);
     _amountController = TextEditingController(text: totalDue.toString());
     final enabled = widget.settings.enabledMethods;
     _method = enabled.contains(widget.settings.defaultMethod)
@@ -950,8 +1506,9 @@ class _DebtCollectSheetState extends State<_DebtCollectSheet> {
     final colors = AppColors.of(context);
     final textTheme = Theme.of(context).textTheme;
     final amount = int.tryParse(_amountController.text.trim()) ?? 0;
-    final preview = DebtService.allocate(
-      invoices: widget.scope,
+    final preview = DebtService.allocateMixed(
+      invoices: widget.invoices,
+      manualDebts: widget.manualDebts,
       amount: amount,
       method: _method,
     );

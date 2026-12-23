@@ -114,19 +114,22 @@ class _PaymentsSettingsPageState extends State<PaymentsSettingsPage> {
                 const SizedBox(height: AppSpacing.sm),
                 AppCard(
                   padding: const EdgeInsets.all(AppSpacing.md),
-                  child: SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Suivre les paiements des nouvelles factures'),
-                    subtitle: Text(
-                      'Carte Paiement à la création (Non payé, Acompte, Payé).',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colors.textMuted,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.info_outline, size: 20, color: colors.info),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          'Les nouvelles factures sont créées sans paiement '
+                          'initial. Pour suivre ou encaisser un paiement, ouvrez '
+                          'la facture puis touchez « Suivre le paiement ».',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.textBody,
+                          ),
+                        ),
                       ),
-                    ),
-                    value: _settings.trackNewInvoices,
-                    onChanged: (value) => _update(
-                      _settings.copyWith(trackNewInvoices: value),
-                    ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),

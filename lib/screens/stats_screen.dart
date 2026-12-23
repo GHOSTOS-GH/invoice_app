@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import '../models/invoice.dart';
 import '../services/debt_service.dart';
 import '../services/invoice_repository.dart';
+import '../widgets/floating_pill_nav.dart';
 import '../widgets/motion/motion.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
@@ -265,7 +266,12 @@ class _StatsScreenState extends State<StatsScreen> {
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          floatingNavBottomInset(context),
+        ),
         children: [
           _buildPeriodSelector(),
           const SizedBox(height: AppSpacing.lg),

@@ -26,6 +26,7 @@ import 'package:invoice_app/services/contact_launcher.dart';
 import 'package:invoice_app/services/history_service.dart';
 import 'package:invoice_app/services/invoice_image_service.dart';
 import 'package:invoice_app/services/invoice_repository.dart';
+import 'package:invoice_app/services/manual_debt_service.dart';
 import 'package:invoice_app/services/payment_settings_service.dart';
 import 'package:invoice_app/theme/app_theme.dart';
 
@@ -141,6 +142,7 @@ Future<void> _seed(WidgetTester tester, List<Invoice> invoices) async {
     await InvoiceRepository().load();
     await InvoiceRepository().replaceAll(invoices);
     await ClientService.instance.load();
+    await ManualDebtService.instance.load();
     await PaymentSettingsService.instance.loadSettings();
     await HistoryService().getClientNames();
   });
@@ -186,21 +188,31 @@ void main() {
       expect(find.textContaining('1 ancienne(s) facture(s) non suivie(s)'),
           findsOneWidget);
 
-      // Filtre Paiement : Impayées.
-      await tester.ensureVisible(find.text('Impayées').first);
-      await tester.tap(find.text('Impayées').first);
-      await _settle(tester);
+      // La barre principale ne garde que les statuts (pas de puce paiement).
+      expect(find.text('En cours'), findsWidgets);
+      expect(find.text('En livraison'), findsWidgets);
+      expect(find.text('Livrée'), findsWidgets);
+      expect(find.text('Archivée'), findsWidgets);
+
+      Future<void> openPaymentFilter(String label) async {
+        await tester.tap(find.byTooltip('Options et tri'));
+        await _settle(tester);
+        expect(find.text('Filtrer par paiement'), findsOneWidget);
+        await tester.ensureVisible(find.text(label));
+        await tester.tap(find.text(label));
+        await _settle(tester);
+      }
+
+      // Filtre Paiement depuis la feuille d'options : Impayées.
+      await openPaymentFilter('Impayées');
       expect(find.text('Awa'), findsOneWidget);
       expect(find.text('Fatou'), findsNothing);
       expect(find.text('Ancien'), findsNothing);
 
       // Retour à Tout puis filtre prix à confirmer.
-      await tester.ensureVisible(find.text('Tout').first);
-      await tester.tap(find.text('Tout').first);
-      await _settle(tester);
-      await tester.ensureVisible(find.text('Prix à confirmer').first);
-      await tester.tap(find.text('Prix à confirmer').first);
-      await _settle(tester);
+      await openPaymentFilter('Tout');
+      expect(find.text('Fatou'), findsOneWidget);
+      await openPaymentFilter('Prix à confirmer');
       expect(find.text('Provisoire'), findsOneWidget);
       expect(find.text('Awa'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -308,21 +320,19 @@ void main() {
     });
   });
 
-  group('Création : carte Paiement', () {
-    testWidgets('visible si suivi activé, choix Acompte affiche le montant',
+  group('Création : plus de carte Paiement', () {
+    testWidgets('la carte Paiement n’est plus affichée à la création',
         (tester) async {
       await _seed(tester, []);
       _tallView(tester);
       await tester.pumpWidget(_app(NewInvoiceScreen(onInvoiceCreated: () {})));
       await _settle(tester);
-      expect(find.text('Paiement'), findsOneWidget);
-      expect(find.text('Non payé'), findsOneWidget);
-      expect(find.text('Payé en totalité'), findsOneWidget);
+      expect(find.text('Paiement'), findsNothing);
+      expect(find.text('Non payé'), findsNothing);
+      expect(find.text('Acompte'), findsNothing);
+      expect(find.text('Payé en totalité'), findsNothing);
       expect(find.text('Montant de l’acompte (FCFA)'), findsNothing);
-      await tester.ensureVisible(find.text('Acompte'));
-      await tester.tap(find.text('Acompte'));
-      await _settle(tester);
-      expect(find.text('Montant de l’acompte (FCFA)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 
@@ -488,6 +498,7 @@ void main() {
       await _settle(tester);
       expect(find.text('Awa Ndiaye'), findsNWidgets(2));
       expect(find.text('Factures'), findsWidgets);
+      expect(find.text('Créances'), findsOneWidget);
       expect(find.text('Prix spéciaux'), findsOneWidget);
       expect(find.text('Infos'), findsOneWidget);
       await tester.runAsync(() async {
@@ -498,6 +509,8 @@ void main() {
       expect(uris.isNotEmpty, isTrue);
       expect(uris.first.path, '/221771234567');
 
+      await tester.ensureVisible(find.text('Infos'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Infos'));
       await _settle(tester);
       expect(find.text('Téléphone'), findsOneWidget);
@@ -626,14 +639,21 @@ void main() {
   });
 
   group('Paramètres Paiements', () {
-    testWidgets('modifier le suivi et le modèle de rappel', (tester) async {
+    testWidgets('information de suivi et modèle de rappel', (tester) async {
       await _seed(tester, []);
       _tallView(tester);
       await tester.pumpWidget(_app(const PaymentsSettingsPage()));
       await _settle(tester);
       expect(find.text('Paiements'), findsOneWidget);
-      await _tapAsync(tester, find.byType(Switch).first);
-      expect(PaymentSettingsService.instance.settings.trackNewInvoices, isFalse);
+      expect(find.byType(Switch), findsNothing);
+      expect(
+        find.textContaining('créées sans paiement initial'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Suivre le paiement'),
+        findsOneWidget,
+      );
 
       final field = find.byType(TextField);
       await tester.ensureVisible(field);

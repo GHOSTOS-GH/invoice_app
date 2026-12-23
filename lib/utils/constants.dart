@@ -15,6 +15,8 @@ class Constants {
   static const String clientsKey = 'clients';
   static const String themeAccentKey = 'theme_accent';
   static const String themeDarkVariantKey = 'theme_dark_variant';
+  static const String biometricUnlockKey = 'biometric_unlock';
+  static const String manualDebtsKey = 'manual_debts';
 
   // Clés du module reçu thermique (ESC/POS)
   static const String receiptSettingsKey = 'receipt_settings';
