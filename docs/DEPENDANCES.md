@@ -4,7 +4,28 @@
 
 ## Dépendances de production
 
-Aucune dépendance n'a été ajoutée pendant la refonte. Versions résolues
+Aucune dépendance n'a été ajoutée pendant la refonte.
+
+### Ajustements lot 4 — `local_auth`
+
+- `local_auth` **3.0.4** (éditeur vérifié `flutter.dev`, maintenu, SDK Flutter
+  minimum 3.44 / Dart 3.12) est autorisé explicitement par le lot 1.
+  `local_auth_android` 2.4.0 et `local_auth_darwin` 2.2.0 sont résolus
+  automatiquement (dépendances fédérées).
+- Contrainte SDK de `pubspec.yaml` relevée à `>=3.12.0 <4.0.0` pour permettre
+  la résolution de `local_auth` 3.x (Dart 3.12 minimum).
+- Trois ajustements Android exigés par `local_auth_android` (documentés ici
+  conformément à la consigne) :
+  1. `android/app/src/main/kotlin/com/example/invoice_app/MainActivity.kt` :
+     la classe hérite de `FlutterFragmentActivity` au lieu de `FlutterActivity`
+     (obligatoire pour `BiometricPrompt`).
+  2. `android/app/src/main/AndroidManifest.xml` : ajout de
+     `<uses-permission android:name="android.permission.USE_BIOMETRIC"/>`.
+     Aucune permission Bluetooth/localisation modifiée.
+  3. `android/app/src/main/res/values/styles.xml` : `LaunchTheme` hérite de
+     `Theme.AppCompat.DayNight` (évite les crashes Android 8 et moins).
+- Aucun autre changement Android : `applicationId`, signature, flavors,
+  Gradle et manifest Bluetooth restent inchangés. Versions résolues
 (`pubspec.lock`) :
 
 | Paquet | Version | Usage |
@@ -25,6 +46,7 @@ Aucune dépendance n'a été ajoutée pendant la refonte. Versions résolues
 | `qr_flutter` | 4.1.0 | QR code du reçu |
 | `permission_handler` | 13.0.1 | Permissions runtime Android 12+ |
 | `crypto` | 3.0.7 | Hachage SHA-256 du code admin |
+| `local_auth` (`local_auth_android` 2.4.0, `local_auth_darwin` 2.2.0) | 3.0.4 | Déverrouillage par empreinte (lot 1, autorisé explicitement) |
 
 Dépendances de développement : `flutter_test`, `flutter_lints` 3.0.2,
 `flutter_launcher_icons` 0.13.1.

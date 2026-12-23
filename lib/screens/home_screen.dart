@@ -19,6 +19,7 @@ import '../theme/app_elevation.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/floating_pill_nav.dart';
 import '../widgets/invoice_compact_card.dart';
 import '../widgets/motion/motion.dart';
 import '../widgets/skeleton_loader.dart';
@@ -101,16 +102,28 @@ class _HomeScreenState extends State<HomeScreen> {
     return sum;
   }
 
-  int _dayCount(DateTime day) {
-    return _repository.invoices.where((invoice) {
-      final d = invoice.createdAt;
-      return d.year == day.year && d.month == day.month && d.day == day.day;
-    }).length;
+  bool _isInRange(DateTime date, DateTime start, DateTime endExclusive) =>
+      !date.isBefore(start) && date.isBefore(endExclusive);
+
+  int _weekSum(DateTime monday) {
+    final end = monday.add(const Duration(days: 7));
+    var sum = 0;
+    for (final invoice in _repository.invoices) {
+      if (_isInRange(invoice.createdAt, monday, end)) {
+        sum += invoice.payableTotal;
+      }
+    }
+    return sum;
   }
 
-  double _variation(DateTime today, DateTime yesterday) {
-    final current = _daySum(today);
-    final previous = _daySum(yesterday);
+  int _weekCount(DateTime monday) {
+    final end = monday.add(const Duration(days: 7));
+    return _repository.invoices
+        .where((invoice) => _isInRange(invoice.createdAt, monday, end))
+        .length;
+  }
+
+  double _variationFromTotals(int current, int previous) {
     if (previous == 0) return current == 0 ? 0 : 100;
     return ((current - previous) / previous) * 100;
   }
@@ -135,12 +148,15 @@ class _HomeScreenState extends State<HomeScreen> {
     final colors = AppColors.of(context);
     final settings = DocumentSettingsService.settingsNotifier.value;
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final yesterday = today.subtract(const Duration(days: 1));
+    final monday = mondayOfWeek(now);
+    final previousMonday = monday.subtract(const Duration(days: 7));
     final invoices = _repository.invoices;
-    final todayTotal = _daySum(today);
-    final todayCount = _dayCount(today);
-    final variation = _variation(today, yesterday);
+    final weekTotal = _weekSum(monday);
+    final weekCount = _weekCount(monday);
+    final variation = _variationFromTotals(
+      weekTotal,
+      _weekSum(previousMonday),
+    );
     final debts = DebtService.debtInvoices(invoices);
     final totalDebt = debts.fold<int>(0, (sum, invoice) => sum + invoice.balance);
     final inProgress = invoices
@@ -160,11 +176,11 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpacing.lg,
             AppSpacing.lg,
             AppSpacing.lg,
-            120,
+            floatingNavBottomInset(context),
           ),
           children: [
             FadeSlideIn(
@@ -220,13 +236,14 @@ class _HomeScreenState extends State<HomeScreen> {
             else ...[
               FadeSlideIn(
                 index: 1,
-                child: _TodayHero(
-                  total: todayTotal,
-                  count: todayCount,
+                child: _WeekHero(
+                  total: weekTotal,
+                  count: weekCount,
                   variation: variation,
+                  rangeLabel: formatWeekRange(monday),
                   series: List<int>.generate(
                     7,
-                    (i) => _daySum(today.subtract(Duration(days: 6 - i))),
+                    (i) => _daySum(monday.add(Duration(days: i))),
                   ),
                 ),
               ),
@@ -521,16 +538,35 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _TodayHero extends StatelessWidget {
+/// Lundi (00:00) de la semaine contenant [date] ; le lundi est toujours le
+/// premier jour, même en début de semaine.
+DateTime mondayOfWeek(DateTime date) {
+  final day = DateTime(date.year, date.month, date.day);
+  return day.subtract(Duration(days: day.weekday - DateTime.monday));
+}
+
+/// Plage lisible de la semaine, ex. « 15 – 21 déc. ».
+String formatWeekRange(DateTime monday) {
+  final sunday = monday.add(const Duration(days: 6));
+  final startFmt = monday.month == sunday.month
+      ? DateFormat('d', 'fr_FR')
+      : DateFormat('d MMM', 'fr_FR');
+  final endFmt = DateFormat('d MMM', 'fr_FR');
+  return '${startFmt.format(monday)} – ${endFmt.format(sunday)}';
+}
+
+class _WeekHero extends StatelessWidget {
   final int total;
   final int count;
   final double variation;
+  final String rangeLabel;
   final List<int> series;
 
-  const _TodayHero({
+  const _WeekHero({
     required this.total,
     required this.count,
     required this.variation,
+    required this.rangeLabel,
     required this.series,
   });
 
@@ -540,7 +576,7 @@ class _TodayHero extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final positive = variation >= 0;
     final sign = positive ? '+' : '';
-    final variationLabel = '$sign${variation.round()} % vs hier';
+    final variationLabel = '$sign${variation.round()} % vs semaine précédente';
 
     return AppCard(
       variant: AppCardVariant.hero,
@@ -551,12 +587,25 @@ class _TodayHero extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  'Aujourd\'hui',
-                  style: textTheme.titleSmall?.copyWith(
-                    color: colors.onPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Cette semaine',
+                      style: textTheme.titleSmall?.copyWith(
+                        color: colors.onPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      rangeLabel,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: colors.onPrimary.withValues(alpha: 0.82),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Container(

@@ -32,6 +32,20 @@
 | P2 | L4 Stats/Réglages/Partage/PDF | Refonte des écrans restants | [x] |
 | P3 | Recette | Recette complète et validation | [x] |
 
+## Lots — Prompt 4 « Nettoyage, corrections et nouvelles fonctionnalités »
+
+| Consigne | Lot | Contenu | État |
+| --- | --- | --- | --- |
+| P4 | L1 Déverrouillage par empreinte | `local_auth` 3.0.4, `BiometricAuthService`, réglage `biometric_unlock` (faux par défaut), connexion quotidienne empreinte puis repli code, deux éditions | [x] |
+| P4 | L2 Confirmation du glissement de statut | `confirmDismiss` avec boîte compacte client + montant (Confirmer / Annuler), toucher extérieur = annuler, deux sens | [x] |
+| P4 | L3 Héros « Cette semaine » | `mondayOfWeek`, plage lundi-dimanche, total et nombre de factures, variation 7 j vs 7 j, courbe lundi à dimanche | [x] |
+| P4 | L4 Barre flottante et contenu | Padding bas sur Accueil, Historique, Stats, Réglages, Dettes, Clients ; rétractation douce au défilement vers le bas et retour vers le haut ou à l'arrêt | [x] |
+| P4 | L5 Créances manuelles | `ManualDebt`, `ManualDebtService`, clé `manual_debts`, sauvegarde v2, fusion par client, encaissement mixte, CSV, fiche client, suppression | [x] |
+| P4 | L6 Unités dans l'historique | `InvoiceCompactCard` affiche `totalQuantity` en unité(s) au lieu du nombre de lignes | [x] |
+| P4 | L7 Retrait de la carte Paiement | Création toujours sans paiement initial (non suivie) quel que soit `trackNewInvoices`, carte d'information dans Paramètres > Paiements | [x] |
+| P4 | L8 Filtres de paiement simplifiés | Barre principale = statuts seuls ; options Tout / Impayées / Acompte / Payées / Non suivies / Prix à confirmer dans la feuille d'options ; bandeau non suivies conservé | [x] |
+| P4 | L9 Nettoyage du code | Suppression de `saveDraft(extra)` et `loadDraftExtra`, imports inutiles, dépréciations SDK documentées, greps de qualité | [x] |
+
 ## Journal
 
 - **2026-12-15 — LOT 0** : règles « Modernisation » ajoutées à `CLAUDE.md` et
@@ -161,3 +175,57 @@
     pour Flutter 3.44.0 (Gradle 8.14, AGP 8.11.1, KGP 2.2.20). Même avec
     `--android-skip-build-dependency-validation`, l’AGP 8.11.1 est incompatible
     avec le plugin Flutter 3.50.2. Configuration Android non modifiée.
+- **2026-12-23 — P4 Ajustements (v3.2.0-ajustements)** :
+  - L1 : `local_auth` 3.0.4 (`local_auth_android` 2.4.0, `local_auth_darwin`
+    2.2.0), `BiometricAuthService` avec `BiometricAuthenticator` injectable,
+    `AuthService` (wrappers + `unlockWithBiometrics`), réglage
+    `biometric_unlock` (faux par défaut) visible seulement si la biométrie est
+    disponible, carte dans Paramètres > Sécurité, écran de connexion
+    empreinte puis repli immédiat sur le code dans tous les cas d'échec,
+    d'annulation, d'indisponibilité ou de changement de mot de passe/réglage
+    pendant l'invite ; succès = `last_login_date` comme le code. Android ajusté
+    au minimum (`FlutterFragmentActivity`, `USE_BIOMETRIC`, `LaunchTheme`
+    AppCompat) et documenté dans `docs/DEPENDANCES.md`.
+  - L2 : confirmation `confirmDismiss` compacte (titre avec statut, client,
+    montant, Confirmer / Annuler), toucher extérieur = annuler, mise à jour
+    sur place sans SnackBar ANNULER pour le glissement.
+  - L3 : `mondayOfWeek` / `formatWeekRange`, héros « Cette semaine », total et
+    nombre de la semaine, variation `% vs semaine précédente` (7 j / 7 j),
+    courbe lundi → dimanche.
+  - L4 : padding bas `floatingNavBottomInset` sur Accueil, Historique, Stats,
+    Réglages, Dettes, Clients ; `FloatingPillNav(retracted)` avec
+    `AnimatedSlide` (0,32 ; 180 ms) piloté par `NotificationListener`
+    (rétractation au défilement vers le bas, retour vers le haut ou à l'arrêt,
+    masquage clavier conservé).
+  - L5 : `ManualDebt`, `ManualDebtService`, clé additive `manual_debts`
+    (absente d'une ancienne sauvegarde = aucune créance), sauvegarde v2
+    (`RestoreResult.manualDebtCount`), fusion par `normalizeKey` dans
+    `DebtService.byClient`, répartition mixte plus ancienne d'abord, CSV,
+    encaissement + ANNULER, rappel, écran Dettes (« Ajouter une dette »,
+    facture liée optionnelle, badge « Manuelle », suppression sans toucher la
+    facture), fiche client (solde dû + onglet « Créances »), liste Clients.
+  - L6 : `InvoiceCompactCard` affiche `invoice.totalQuantity` + « unité(s) ».
+  - L7 : carte Paiement retirée de la création ; facture toujours créée sans
+    `payments` (non suivie) ; Paramètres > Paiements remplace le switch par une
+    carte d'information ; `trackNewInvoices` conservé pour compatibilité mais
+    sans effet sur la création.
+  - L8 : barre principale = filtres de statut seuls ; options Tout, Impayées,
+    Acompte, Payées, Non suivies, Prix à confirmer dans la feuille d'options
+    (section « Filtrer par paiement ») ; bandeau non suivies conservé.
+  - L9 : suppression de `StorageService.saveDraft(extra)` et
+    `loadDraftExtra`, imports inutiles, dépréciations Flutter 3.50 (hors cible
+    3.44) non « corrigées » et documentées.
+  - Tests ajoutés : `test/biometric_test.dart` (20), `test/manual_debt_test.dart`
+    (11), `test/ajustements_m4_ui_test.dart` (11). Tests existants adaptés :
+    `history_status_swipe_test`, `editions_alignment_test`, `design_m2_test`,
+    `modernisation_screens_test`, `recette_finale_e2e_test`.
+  - Analyse : `dart analyze lib test` = code 0, **0 erreur, 0 avertissement** ;
+    111 infos de dépréciation du SDK Flutter 3.50.2 installé (hors cible 3.44.0)
+    et 4 infos `prefer_initializing_formals` préexistantes dans
+    `demo_service.dart` / `license_service.dart` (non modifiées).
+  - Tests : **447 tests, tous verts** (`flutter test --no-pub --concurrency=1`,
+    passage complet 8 min 37 s) : 405 avant + 42 nouveaux tests.
+  - Greps : 0 `print(`, 0 `withOpacity`, 0 `pw.Page(`, couleurs en dur
+    uniquement dans `lib/theme/app_colors.dart`.
+  - Résultats du build de contrôle consignés dans le rapport final et
+    `docs/CHANGELOG-modernisation.md`.

@@ -14,6 +14,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/theme_controller.dart';
+import '../widgets/floating_pill_nav.dart';
 import '../widgets/ui/app_card.dart';
 import '../widgets/ui/section_header.dart';
 import 'clients_screen.dart';
@@ -210,7 +211,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       backgroundColor: colors.canvas,
       appBar: AppBar(title: const Text('Paramètres')),
       body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          floatingNavBottomInset(context),
+        ),
         children: [
           AppCard(
             variant: AppCardVariant.raised,

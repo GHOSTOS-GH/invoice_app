@@ -127,8 +127,10 @@ class Invoice {
             payments == null ? null : List<Payment>.unmodifiable(payments);
 
   /// Paiements de la facture, ou null si le suivi est désactivé.
-  List<Payment>? get payments =>
-      _payments == null ? null : UnmodifiableListView<Payment>(_payments!);
+  List<Payment>? get payments {
+    final list = _payments;
+    return list == null ? null : UnmodifiableListView<Payment>(list);
+  }
 
   bool get isPaymentTracked => _payments != null;
 
@@ -197,7 +199,7 @@ class Invoice {
         'discount': discount,
         'taxRate': taxRate,
         if (_payments != null)
-          'payments': _payments!.map((p) => p.toJson()).toList(),
+          'payments': _payments.map((p) => p.toJson()).toList(),
       };
 
   /// Lit une facture, y compris depuis les anciens JSON (prix 99.99,

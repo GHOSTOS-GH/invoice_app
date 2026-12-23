@@ -4,6 +4,7 @@
 import 'package:intl/intl.dart';
 
 import '../models/invoice.dart';
+import '../models/manual_debt.dart';
 import '../utils/formatters.dart';
 import '../utils/text_utils.dart';
 
@@ -12,6 +13,7 @@ class DebtClient {
   final String? phone;
   final int totalDue;
   final int invoiceCount;
+  final int manualDebtCount;
   final DateTime oldestDate;
 
   const DebtClient({
@@ -19,8 +21,12 @@ class DebtClient {
     this.phone,
     required this.totalDue,
     required this.invoiceCount,
+    this.manualDebtCount = 0,
     required this.oldestDate,
   });
+
+  /// Nombre total de dettes (factures suivies + créances manuelles).
+  int get debtCount => invoiceCount + manualDebtCount;
 
   int ageInDays([DateTime? now]) {
     final reference = now ?? DateTime.now();
@@ -65,6 +71,45 @@ class DebtAllocationResult {
   });
 }
 
+/// Ligne de répartition mixte : facture suivie ou créance manuelle.
+class MixedDebtAllocation {
+  final Invoice? invoice;
+  final ManualDebt? manualDebt;
+  final int applied;
+  final int newBalance;
+
+  const MixedDebtAllocation({
+    this.invoice,
+    this.manualDebt,
+    required this.applied,
+    required this.newBalance,
+  });
+
+  bool get isManual => manualDebt != null;
+  bool get paid => newBalance <= 0;
+
+  String get reference => invoice != null
+      ? _shortRef(invoice!.id)
+      : 'Manuelle ${_shortRef(manualDebt!.id)}';
+}
+
+class MixedDebtAllocationResult {
+  final List<MixedDebtAllocation> allocations;
+  final List<Invoice> updatedInvoices;
+  final List<ManualDebt> updatedManualDebts;
+  final String? error;
+
+  const MixedDebtAllocationResult({
+    this.allocations = const [],
+    this.updatedInvoices = const [],
+    this.updatedManualDebts = const [],
+    this.error,
+  });
+}
+
+String _shortRef(String id) =>
+    id.length >= 6 ? '#${id.substring(id.length - 6)}' : '#$id';
+
 abstract final class DebtService {
   static const int overdueDays = 30;
 
@@ -93,9 +138,16 @@ abstract final class DebtService {
     return days < 0 ? 0 : days;
   }
 
+  static List<ManualDebt> debtManualDebts(Iterable<ManualDebt> debts) =>
+      debts.where((debt) => debt.balance > 0).toList(growable: false);
+
+  static bool isManualOverdue(ManualDebt debt, [DateTime? now]) =>
+      ageInDays(debt.createdAt, now) > overdueDays;
+
   static List<DebtClient> byClient(
     Iterable<Invoice> invoices, {
     Map<String, String?> phones = const {},
+    List<ManualDebt> manualDebts = const [],
   }) {
     final map = <String, DebtClient>{};
     for (final invoice in debtInvoices(invoices)) {
@@ -117,8 +169,37 @@ abstract final class DebtService {
           phone: existing.phone,
           totalDue: existing.totalDue + balance,
           invoiceCount: existing.invoiceCount + 1,
+          manualDebtCount: existing.manualDebtCount,
           oldestDate: invoice.createdAt.isBefore(existing.oldestDate)
               ? invoice.createdAt
+              : existing.oldestDate,
+        );
+      }
+    }
+    // Fusion par client (normalizeKey), comme ClientPriceIndex.
+    for (final debt in debtManualDebts(manualDebts)) {
+      final key = normalizeKey(debt.clientName);
+      if (key.isEmpty) continue;
+      final existing = map[key];
+      final balance = debt.balance;
+      if (existing == null) {
+        map[key] = DebtClient(
+          name: debt.clientName.trim(),
+          phone: phones[key],
+          totalDue: balance,
+          invoiceCount: 0,
+          manualDebtCount: 1,
+          oldestDate: debt.createdAt,
+        );
+      } else {
+        map[key] = DebtClient(
+          name: existing.name,
+          phone: existing.phone,
+          totalDue: existing.totalDue + balance,
+          invoiceCount: existing.invoiceCount,
+          manualDebtCount: existing.manualDebtCount + 1,
+          oldestDate: debt.createdAt.isBefore(existing.oldestDate)
+              ? debt.createdAt
               : existing.oldestDate,
         );
       }
@@ -195,6 +276,112 @@ abstract final class DebtService {
     );
   }
 
+  /// Répartit [amount] sur les factures suivies ET les créances manuelles,
+  /// les plus anciennes d'abord (date de création). Refuse un montant <= 0 ou
+  /// supérieur au solde total.
+  static MixedDebtAllocationResult allocateMixed({
+    required List<Invoice> invoices,
+    required List<ManualDebt> manualDebts,
+    required int amount,
+    required PaymentMethod method,
+    DateTime? date,
+    String? note,
+  }) {
+    final targets = <({
+      DateTime date,
+      int order,
+      Invoice? invoice,
+      ManualDebt? manualDebt,
+      int balance,
+    })>[];
+    var order = 0;
+    for (final invoice in debtInvoices(invoices)) {
+      targets.add((
+        date: invoice.createdAt,
+        order: order++,
+        invoice: invoice,
+        manualDebt: null,
+        balance: invoice.balance,
+      ));
+    }
+    for (final debt in debtManualDebts(manualDebts)) {
+      targets.add((
+        date: debt.createdAt,
+        order: order++,
+        invoice: null,
+        manualDebt: debt,
+        balance: debt.balance,
+      ));
+    }
+    targets.sort((a, b) {
+      final byDate = a.date.compareTo(b.date);
+      return byDate != 0 ? byDate : a.order.compareTo(b.order);
+    });
+    final totalDue = targets.fold<int>(0, (sum, t) => sum + t.balance);
+    if (amount <= 0) {
+      return const MixedDebtAllocationResult(
+        error: 'Montant obligatoire (entier supérieur à 0)',
+      );
+    }
+    if (amount > totalDue) {
+      return MixedDebtAllocationResult(
+        error:
+            'Le montant dépasse le solde total (${formatCurrency(totalDue)})',
+      );
+    }
+
+    var remaining = amount;
+    final allocations = <MixedDebtAllocation>[];
+    final updatedInvoices = <Invoice>[];
+    final updatedManual = <ManualDebt>[];
+    final now = date ?? DateTime.now();
+    for (final target in targets) {
+      if (remaining <= 0) break;
+      final due = target.balance;
+      final applied = remaining < due ? remaining : due;
+      remaining -= applied;
+      final newBalance = due - applied;
+      final payment = Payment(
+        amount: applied,
+        date: now,
+        method: method,
+        note: note,
+      );
+      final invoice = target.invoice;
+      if (invoice != null) {
+        allocations.add(
+          MixedDebtAllocation(
+            invoice: invoice,
+            applied: applied,
+            newBalance: newBalance,
+          ),
+        );
+        updatedInvoices.add(
+          invoice.copyWith(
+            payments: <Payment>[...?invoice.payments, payment],
+          ),
+        );
+      } else {
+        final debt = target.manualDebt!;
+        allocations.add(
+          MixedDebtAllocation(
+            manualDebt: debt,
+            applied: applied,
+            newBalance: newBalance,
+          ),
+        );
+        updatedManual.add(
+          debt.copyWith(payments: <Payment>[...debt.payments, payment]),
+        );
+      }
+    }
+    return MixedDebtAllocationResult(
+      allocations: allocations,
+      updatedInvoices: updatedInvoices,
+      updatedManualDebts: updatedManual,
+    );
+  }
+
   /// Message de rappel à partir du modèle (variables {client} {montant}
   /// {nombre} {refs} {boutique}).
   static String buildReminder({
@@ -229,7 +416,7 @@ abstract final class DebtService {
       rows.add([
         client.name,
         '${client.totalDue}',
-        '${client.invoiceCount}',
+        '${client.debtCount}',
         dateFormat.format(client.oldestDate),
         '${client.ageInDays(now)}',
       ]);

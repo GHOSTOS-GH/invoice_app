@@ -280,27 +280,26 @@ void main() {
         (tester) async {
       _setSurface(tester);
       final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final yesterday = today.subtract(const Duration(days: 1));
-      final twoDaysAgo = today.subtract(const Duration(days: 2));
+      final monday = mondayOfWeek(now);
+      final previousMonday = monday.subtract(const Duration(days: 7));
       await tester.runAsync(() async {
         InvoiceRepository().resetForTests();
         await InvoiceRepository().replaceAll([
           _invoice(
             id: '20261216000001',
             client: 'Client Aujourd\'hui',
-            createdAt: today.add(const Duration(hours: 9)),
+            createdAt: monday.add(const Duration(hours: 9)),
           ),
           _invoice(
             id: '20261215000002',
             client: 'Client Hier',
-            createdAt: yesterday.add(const Duration(hours: 9)),
+            createdAt: previousMonday.add(const Duration(hours: 9)),
             unitPrice: 1500,
           ),
           _invoice(
             id: '20261214000003',
             client: 'Client Dette',
-            createdAt: twoDaysAgo.add(const Duration(hours: 9)),
+            createdAt: monday.add(const Duration(hours: 10)),
             unitPrice: 2000,
             payments: const [],
           ),
@@ -330,8 +329,11 @@ void main() {
 
       expect(find.textContaining(greeting), findsOneWidget);
       expect(find.text(DocumentSettings.defaults().businessName), findsOneWidget);
-      expect(find.text(formatCurrency(3000)), findsWidgets);
-      expect(find.textContaining('+100 % vs hier'), findsOneWidget);
+      expect(find.text('Cette semaine'), findsOneWidget);
+      expect(find.text(formatWeekRange(monday)), findsOneWidget);
+      expect(find.text(formatCurrency(5000)), findsWidgets);
+      expect(find.textContaining('+233 % vs semaine précédente'), findsOneWidget);
+      expect(find.text('2 factures'), findsWidgets);
       expect(find.text('1 facture'), findsWidgets);
       expect(find.text(formatCurrency(2000)), findsWidgets);
       expect(find.text('Brouillon en cours'), findsOneWidget);
@@ -519,9 +521,9 @@ void main() {
       expect(find.text('Aujourd\'hui'), findsWidgets);
       expect(find.text('Hier'), findsWidgets);
       expect(find.textContaining('Réf. '), findsWidgets);
-      expect(find.text('1 article'), findsNWidgets(2));
+      expect(find.text('1 unité'), findsNWidgets(2));
 
-      // Glissement : avancer le statut, puis ANNULER restaure l'état.
+      // Glissement : confirmation AVANT application du nouveau statut.
       await tester.drag(
         find.byKey(const Key('swipe_20261216000021')),
         const Offset(500, 0),
@@ -532,12 +534,12 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
       await _pumpFrames(tester, count: 8);
+      expect(find.byType(AlertDialog), findsOneWidget);
       expect(
         InvoiceRepository().invoices.firstWhere((i) => i.id == '20261216000021').status,
-        InvoiceStatus.enLivraison,
+        InvoiceStatus.enCours,
       );
-      expect(find.text('ANNULER'), findsOneWidget);
-      await tester.tap(find.text('ANNULER'));
+      await tester.tap(find.text('Confirmer'));
       await tester.pumpAndSettle();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -545,8 +547,9 @@ void main() {
       await _pumpFrames(tester, count: 8);
       expect(
         InvoiceRepository().invoices.firstWhere((i) => i.id == '20261216000021').status,
-        InvoiceStatus.enCours,
+        InvoiceStatus.enLivraison,
       );
+      expect(find.text('ANNULER'), findsNothing);
     });
   });
 

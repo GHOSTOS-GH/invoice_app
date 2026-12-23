@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../config/edition.dart';
 import '../services/auth_service.dart';
+import '../services/biometric_auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
@@ -38,7 +39,53 @@ class _LoginScreenState extends State<LoginScreen> {
       widget.authService ?? AuthService(edition: _edition);
   bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _biometricAvailable = false;
+  bool _biometricEnabled = false;
+  bool _biometricBusy = false;
+  bool _biometricAttempted = false;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBiometrics();
+  }
+
+  Future<void> _loadBiometrics() async {
+    final passwordEnabled = await _authService.isPasswordEnabled;
+    final available =
+        passwordEnabled && await _authService.isBiometricAvailable();
+    final enabled =
+        passwordEnabled && await _authService.isBiometricUnlockEnabled();
+    if (!mounted) return;
+    setState(() {
+      _biometricAvailable = available;
+      _biometricEnabled = enabled;
+    });
+    if (available && enabled && !_biometricAttempted) {
+      await _unlockWithBiometrics();
+    }
+  }
+
+  /// Déverrouille la journée par empreinte. En cas d'échec, d'annulation ou
+  /// d'indisponibilité, aucun message bloquant : le code reste immédiatement
+  /// utilisable dans les champs ci-dessous.
+  Future<void> _unlockWithBiometrics() async {
+    if (_biometricBusy) return;
+    _biometricAttempted = true;
+    setState(() => _biometricBusy = true);
+    final outcome = await _authService.unlockWithBiometrics();
+    if (!mounted) return;
+    setState(() {
+      _biometricBusy = false;
+      if (outcome != BiometricAuthOutcome.success) {
+        _errorMessage = null;
+      }
+    });
+    if (outcome == BiometricAuthOutcome.success) {
+      widget.onLoginSuccess();
+    }
+  }
 
   @override
   void dispose() {
@@ -145,6 +192,36 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: colors.textMuted,
                         ),
                       ),
+                      if (_biometricAvailable && _biometricEnabled) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.tonalIcon(
+                            onPressed: _biometricBusy
+                                ? null
+                                : _unlockWithBiometrics,
+                            icon: _biometricBusy
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.fingerprint),
+                            label: const Text(
+                              'Déverrouiller par empreinte',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          'ou saisissez votre code',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.xxl),
                       AppTextField(
                         controller: _usernameController,

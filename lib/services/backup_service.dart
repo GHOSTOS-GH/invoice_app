@@ -14,12 +14,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/client.dart';
 import '../models/invoice.dart';
+import '../models/manual_debt.dart';
 import '../models/product.dart';
 import '../utils/constants.dart';
 import 'client_service.dart';
 import 'document_settings_service.dart';
 import 'history_service.dart';
 import 'invoice_repository.dart';
+import 'manual_debt_service.dart';
 import 'payment_settings_service.dart';
 import 'product_image_store.dart';
 import 'product_service.dart';
@@ -30,11 +32,13 @@ class RestoreResult {
   final int invoiceCount;
   final int productCount;
   final int clientCount;
+  final int manualDebtCount;
 
   const RestoreResult({
     required this.invoiceCount,
     required this.productCount,
     required this.clientCount,
+    this.manualDebtCount = 0,
   });
 }
 
@@ -49,6 +53,7 @@ class _ParsedBackup {
   final String? documentSettings;
   final List<Client> clients;
   final String? paymentSettings;
+  final List<ManualDebt> manualDebts;
 
   const _ParsedBackup({
     required this.invoices,
@@ -60,12 +65,14 @@ class _ParsedBackup {
     required this.documentSettings,
     required this.clients,
     required this.paymentSettings,
+    required this.manualDebts,
   });
 
   RestoreResult get result => RestoreResult(
         invoiceCount: invoices.length,
         productCount: products.length,
         clientCount: clientNames.length,
+        manualDebtCount: manualDebts.length,
       );
 }
 
@@ -178,6 +185,8 @@ class BackupService {
     final productNames = await historyService.getProductNames();
     final clientService = ClientService.instance;
     if (!clientService.isLoaded) await clientService.load();
+    final manualDebtService = ManualDebtService.instance;
+    if (!manualDebtService.isLoaded) await manualDebtService.load();
     final prefs = await SharedPreferences.getInstance();
     // Toujours présente : les réglages du document voyagent avec les données
     // (bruts s'ils existent déjà, sinon les valeurs par défaut).
@@ -197,6 +206,9 @@ class BackupService {
       'productImages': await _collectProductImages(products),
       'documentSettings': documentSettings,
       'clients': clientService.clients.map((c) => c.toJson()).toList(),
+      'manualDebts': manualDebtService.debts
+          .map((debt) => debt.toJson())
+          .toList(),
       'paymentSettings': prefs.getString(Constants.paymentSettingsKey) ??
           jsonEncode(PaymentSettingsService.instance.settings.toJson()),
     };
@@ -343,6 +355,24 @@ class BackupService {
       }
     }
 
+    // Absente d'une ancienne sauvegarde = aucune créance manuelle.
+    final manualDebts = <ManualDebt>[];
+    final manualRaw = decoded['manualDebts'];
+    if (manualRaw is List) {
+      for (final entry in manualRaw) {
+        if (entry is! Map) continue;
+        try {
+          final debt = ManualDebt.fromJson(
+            entry.map((key, value) => MapEntry('$key', value)),
+          );
+          if (debt.clientName.trim().isEmpty || debt.amount <= 0) continue;
+          manualDebts.add(debt);
+        } catch (_) {
+          // Entrée ignorée : une sauvegarde abîmée ne bloque pas.
+        }
+      }
+    }
+
     return _ParsedBackup(
       invoices: invoices,
       products: products,
@@ -353,6 +383,7 @@ class BackupService {
       documentSettings: documentSettings is String ? documentSettings : null,
       clients: clients,
       paymentSettings: paymentSettings is String ? paymentSettings : null,
+      manualDebts: manualDebts,
     );
   }
 
@@ -385,6 +416,8 @@ class BackupService {
     }
     // Une sauvegarde sans clients = aucune fiche (rétro-compatible).
     await ClientService.instance.replaceAll(parsed.clients);
+    // Une sauvegarde sans manualDebts = aucune créance manuelle.
+    await ManualDebtService.instance.replaceAll(parsed.manualDebts);
     if (parsed.paymentSettings != null) {
       await prefs.setString(
         Constants.paymentSettingsKey,

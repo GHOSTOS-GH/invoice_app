@@ -7,11 +7,13 @@ import 'package:intl/intl.dart';
 
 import '../models/client.dart';
 import '../models/invoice.dart';
+import '../models/manual_debt.dart';
 import '../models/product.dart';
 import '../services/client_service.dart';
 import '../services/contact_launcher.dart';
 import '../services/history_service.dart';
 import '../services/invoice_repository.dart';
+import '../services/manual_debt_service.dart';
 import '../services/product_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
@@ -41,6 +43,7 @@ class ClientDetailScreen extends StatefulWidget {
 class _ClientDetailScreenState extends State<ClientDetailScreen> {
   final InvoiceRepository _repository = InvoiceRepository();
   final ClientService _clientService = ClientService.instance;
+  final ManualDebtService _manualService = ManualDebtService.instance;
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
@@ -54,6 +57,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     super.initState();
     _repository.addListener(_onChanged);
     _clientService.addListener(_onFicheChanged);
+    _manualService.addListener(_onChanged);
     _load();
   }
 
@@ -61,6 +65,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   void dispose() {
     _repository.removeListener(_onChanged);
     _clientService.removeListener(_onFicheChanged);
+    _manualService.removeListener(_onChanged);
     _phoneController.dispose();
     _addressController.dispose();
     _noteController.dispose();
@@ -80,6 +85,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   Future<void> _load() async {
     await _repository.load();
     if (!_clientService.isLoaded) await _clientService.load();
+    await _manualService.load();
     await HistoryService().getClientNames();
     final products = await ProductService().loadProducts();
     if (!mounted) return;
@@ -115,9 +121,19 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   int get _totalSpent =>
       _invoices.fold(0, (sum, inv) => sum + inv.payableTotal);
 
-  int get _debt => _invoices
-      .where((inv) => inv.isPaymentTracked)
-      .fold(0, (sum, inv) => sum + inv.balance);
+  List<ManualDebt> get _manualDebts {
+    final key = normalizeKey(widget.clientName);
+    return _manualService.debts
+        .where((debt) => normalizeKey(debt.clientName) == key)
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  int get _debt =>
+      _invoices
+          .where((inv) => inv.isPaymentTracked)
+          .fold<int>(0, (sum, inv) => sum + inv.balance) +
+      _manualDebts.fold<int>(0, (sum, debt) => sum + debt.balance);
 
   DateTime? get _lastPurchase {
     final list = _invoices;
@@ -309,7 +325,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     final hasPhone = _phone != null;
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         backgroundColor: colors.canvas,
         appBar: AppBar(title: Text(_displayName)),
@@ -387,6 +403,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
               isScrollable: true,
               tabs: [
                 Tab(text: 'Factures'),
+                Tab(text: 'Créances'),
                 Tab(text: 'Prix spéciaux'),
                 Tab(text: 'Infos'),
               ],
@@ -395,6 +412,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
               child: TabBarView(
                 children: [
                   _buildInvoicesTab(),
+                  _buildManualDebtsTab(),
                   _buildPricesTab(specialPrices),
                   _buildInfosTab(),
                 ],
@@ -468,6 +486,127 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
       },
     );
   }
+
+  Widget _buildManualDebtsTab() {
+    final debts = _manualDebts;
+    if (debts.isEmpty) {
+      return const EmptyState(
+        icon: Icons.request_quote_outlined,
+        title: 'Aucune créance manuelle',
+        message: 'Les créances ajoutées pour ce client apparaîtront ici.',
+      );
+    }
+    final colors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      children: [
+        for (final debt in debts)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: AppCard(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: AppSpacing.xs,
+                              runSpacing: AppSpacing.xs,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  'Créance ${refOfId(debt.id)}',
+                                  style: textTheme.titleSmall?.copyWith(
+                                    color: colors.textStrong,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.primary.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    'Manuelle',
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: colors.primary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              DateFormat('dd/MM/yyyy', 'fr_FR')
+                                  .format(debt.createdAt),
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      AmountText(
+                        debt.balance,
+                        size: AmountSize.small,
+                        color: debt.balance > 0
+                            ? colors.danger
+                            : colors.success,
+                      ),
+                    ],
+                  ),
+                  if (debt.note != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      debt.note!,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.textBody,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    debt.isPaid
+                        ? 'Soldée'
+                        : 'Payé ${formatCurrency(debt.paidTotal)} sur '
+                            '${formatCurrency(debt.amount)}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.textMuted,
+                    ),
+                  ),
+                  if (debt.invoiceId != null) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Liée à la facture ${refOfId(debt.invoiceId!)}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  String refOfId(String id) =>
+      id.length >= 6 ? '#${id.substring(id.length - 6)}' : '#$id';
 
   Widget _buildPricesTab(Map<String, int> prices) {
     final colors = AppColors.of(context);

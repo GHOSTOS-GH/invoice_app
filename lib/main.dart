@@ -370,6 +370,8 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
+  bool _navRetracted = false;
+  double _scrollAnchor = 0;
   final ValueNotifier<int> _homeRefreshTick = ValueNotifier<int>(0);
   final ValueNotifier<String?> _highlightInvoice = ValueNotifier<String?>(null);
 
@@ -385,7 +387,39 @@ class _MainScreenState extends State<MainScreen> {
   void _selectTab(int index) {
     // Changer d'onglet ne doit jamais rouvrir le clavier.
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _currentIndex = index);
+    _scrollAnchor = 0;
+    setState(() {
+      _currentIndex = index;
+      _navRetracted = false;
+    });
+  }
+
+  /// Rétracte doucement la barre au défilement vers le bas et la ramène au
+  /// défilement vers le haut ou à l'arrêt. Les listes horizontales sont
+  /// ignorées.
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical || notification.depth > 0) {
+      return false;
+    }
+    if (notification is ScrollStartNotification) {
+      _scrollAnchor = notification.metrics.pixels;
+      return false;
+    }
+    if (notification is ScrollUpdateNotification) {
+      final delta = notification.metrics.pixels - _scrollAnchor;
+      if (delta > 8 && !_navRetracted && notification.metrics.pixels > 8) {
+        _scrollAnchor = notification.metrics.pixels;
+        setState(() => _navRetracted = true);
+      } else if (delta < -8 && _navRetracted) {
+        _scrollAnchor = notification.metrics.pixels;
+        setState(() => _navRetracted = false);
+      }
+      return false;
+    }
+    if (notification is ScrollEndNotification && _navRetracted) {
+      setState(() => _navRetracted = false);
+    }
+    return false;
   }
 
   Future<void> _openNewInvoice() async {
@@ -442,29 +476,33 @@ class _MainScreenState extends State<MainScreen> {
     return Scaffold(
       backgroundColor: AppColors.of(context).canvas,
       extendBody: true,
-      body: widget.isDemo
-          ? Column(
-              children: [
-                DemoBanner(
-                  service: widget.demoService ?? DemoService.instance,
-                  onExpired: widget.onDemoExpired ?? () {},
-                  onActivate: widget.onActivateLicense ?? () {},
-                ),
-                Expanded(
-                  child: LazyIndexedStack(
-                    index: _currentIndex,
-                    children: screens,
+      body: NotificationListener<ScrollNotification>(
+        onNotification: _onScrollNotification,
+        child: widget.isDemo
+            ? Column(
+                children: [
+                  DemoBanner(
+                    service: widget.demoService ?? DemoService.instance,
+                    onExpired: widget.onDemoExpired ?? () {},
+                    onActivate: widget.onActivateLicense ?? () {},
                   ),
-                ),
-              ],
-            )
-          : LazyIndexedStack(index: _currentIndex, children: screens),
+                  Expanded(
+                    child: LazyIndexedStack(
+                      index: _currentIndex,
+                      children: screens,
+                    ),
+                  ),
+                ],
+              )
+            : LazyIndexedStack(index: _currentIndex, children: screens),
+      ),
       bottomNavigationBar: keyboardOpen
           ? null
           : FloatingPillNav(
               selectedIndex: _currentIndex,
               onDestinationSelected: _selectTab,
               onNewInvoice: _openNewInvoice,
+              retracted: _navRetracted,
             ),
     );
   }
